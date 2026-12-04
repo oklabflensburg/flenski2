@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ratsinfo Flensburg – Suche</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>Ratsinfo Flensburg</h1>
+    <p class="subtitle">Hybride Volltextsuche in den Sitzungsdokumenten der Stadt Flensburg</p>
+  </header>
+
+  <main>
+    <form id="search-form">
+      <div class="query-row">
+        <input type="search" id="query" name="query" placeholder="Sitzungsdokumente durchsuchen …"
+               autocomplete="off" autofocus required minlength="1" />
+        <button type="submit" id="search-btn">Suchen</button>
+      </div>
+
+      <div class="controls">
+        <div class="mode-switch" role="radiogroup" aria-label="Suchmodus">
+          <label><input type="radio" name="mode" value="hybrid" checked /> Hybrid</label>
+          <label><input type="radio" name="mode" value="lexical" /> Lexikalisch</label>
+          <label><input type="radio" name="mode" value="semantic" /> Semantisch</label>
+        </div>
+
+        <label class="limit">Treffer
+          <select id="limit">
+            <option>5</option>
+            <option selected>10</option>
+            <option>25</option>
+            <option>50</option>
+          </select>
+        </label>
+
+        <label class="boost-toggle">
+          <input type="checkbox" id="boost-enabled" />
+          Neuere Dokumente bevorzugen
+        </label>
+        <label class="boost-strength" id="boost-strength-label" hidden>
+          Aktualitätsboost
+          <input type="range" id="boost-strength" min="10" max="100" step="10" value="50" />
+          <output id="boost-output" for="boost-strength">50 %</output>
+        </label>
+      </div>
+
+      <fieldset class="filters">
+        <legend>Filter</legend>
+
+        <details id="committee-details" class="filter-block">
+          <summary>Gremien <span class="count" id="committee-count"></span></summary>
+          <input type="search" id="committee-search" class="filter-search"
+                 placeholder="Gremium suchen …" autocomplete="off" />
+          <div class="check-list" id="committee-list"></div>
+        </details>
+
+        <div class="filter-block">
+          <div class="block-title">Dokumenttypen</div>
+          <div class="chip-grid" id="type-chips"></div>
+        </div>
+
+        <div class="filter-block date-range">
+          <div class="block-title">Sitzungsdatum</div>
+          <div class="date-inputs">
+            <label>von <input type="date" id="f-date-from" /></label>
+            <label>bis <input type="date" id="f-date-to" /></label>
+          </div>
+        </div>
+      </fieldset>
+    </form>
+
+    <div id="status" class="status" hidden></div>
+    <section id="results"></section>
+  </main>
+
+  <footer>
+    <p><a href="/docs" id="api-docs-link" target="_blank" rel="noopener">API-Dokumentation</a>
+       · Daten: <a href="https://ratsinfo.flensburg.de/termine" target="_blank" rel="noopener">ratsinfo.flensburg.de</a></p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

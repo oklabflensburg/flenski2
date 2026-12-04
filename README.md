@@ -134,7 +134,7 @@ All settings live in `.env` (see `.env.example`): ports (`QDRANT_REST_PORT`,
 (`QDRANT_COLLECTION`, `QDRANT_VECTOR_SIZE`, `QDRANT_DISTANCE`), Mistral
 settings (`MISTRAL_API_KEY`, `MISTRAL_EMBED_MODEL`, `CHAT_MODEL`), BM25
 language (`BM25_LANGUAGE`, default german) and chunking
-(`CHUNK_SIZE`, `CHUNK_OVERLOP`).
+(`CHUNK_SIZE`, `CHUNK_OVERLAP`).
 
 ## Project structure
 

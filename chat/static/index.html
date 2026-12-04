@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Flenski – Flensburger Stadtpolitik</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="layout">
+    <header>
+      <div class="brand">
+        <div class="avatar">F</div>
+        <div>
+          <h1>Flenski</h1>
+          <p class="subtitle">Dein Assistent für die Flensburger Stadtpolitik</p>
+        </div>
+      </div>
+    </header>
+
+    <main id="chat">
+      <div id="messages"></div>
+
+      <div id="suggestions" class="suggestions">
+        <p class="suggestion-hint">Womit können wir starten?</p>
+        <button class="suggestion" data-q="Was wurde in der letzten Ratsversammlung beschlossen?">Was wurde in der letzten Ratsversammlung beschlossen?</button>
+        <button class="suggestion" data-q="Worum geht es in der Sitzung des Hauptausschusses?">Worum geht es im Hauptausschuss?</button>
+        <button class="suggestion" data-q="Was steckt im Haushalt 2026 für Kultur und Sport?">Was steckt im Haushalt 2026?</button>
+      </div>
+    </main>
+
+    <footer>
+      <form id="chat-form">
+        <input type="text" id="input" placeholder="Frag Flenski nach Stadtpolitik …"
+               autocomplete="off" autofocus required maxlength="2000" />
+        <button type="submit" id="send-btn" aria-label="Senden">➤</button>
+      </form>
+      <p class="disclaimer">
+        Flenski antwortet auf Basis der veröffentlichten Sitzungsdokumente der Stadt
+        Flensburg (ratsinfo.flensburg.de). Antworten können unvollständig sein –
+        die verlinkten Quellen gelten.
+      </p>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

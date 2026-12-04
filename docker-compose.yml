@@ -1,0 +1,75 @@
+services:
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: qdrant
+    ports:
+      - "${QDRANT_REST_PORT:-6333}:6333"   # REST API / Dashboard
+      - "${QDRANT_GRPC_PORT:-6334}:6334"   # gRPC API
+    volumes:
+      - qdrant_data:/qdrant/storage
+    restart: unless-stopped
+
+  api:
+    build: ./api
+    container_name: ratsinfo-api
+    ports:
+      - "${API_PORT:-8000}:8000"          # FastAPI (Swagger UI: /docs)
+    environment:
+      QDRANT_URL: ${QDRANT_INTERNAL_URL:-http://qdrant:6333}
+      QDRANT_COLLECTION: ${QDRANT_COLLECTION:-documents}
+      MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
+      MISTRAL_EMBED_MODEL: ${MISTRAL_EMBED_MODEL:-mistral-embed}
+      BM25_LANGUAGE: ${BM25_LANGUAGE:-german}
+    depends_on: [qdrant]
+    restart: unless-stopped
+
+  web:
+    image: nginx:alpine
+    container_name: ratsinfo-web
+    ports:
+      - "${WEB_PORT:-8081}:80"            # static frontend
+    volumes:
+      - ./web:/usr/share/nginx/html:ro
+    depends_on: [api]
+    restart: unless-stopped
+
+  chat:
+    build:
+      context: .
+      dockerfile: chat/Dockerfile
+    container_name: flenski-chat
+    ports:
+      - "${CHAT_PORT:-8082}:8000"          # Flenski chat UI + backend
+    environment:
+      MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
+      CHAT_MODEL: ${CHAT_MODEL:-mistral-small-latest}
+      API_URL: ${API_INTERNAL_URL:-http://api:8000}
+    depends_on: [api]
+    restart: unless-stopped
+
+  mcp:
+    build: ./mcp
+    profiles: ["mcp"]              # spawned per MCP client connection, not with `make up`
+    environment:
+      API_URL: ${API_INTERNAL_URL:-http://api:8000}
+    depends_on: [api]
+
+  scraper:
+    build: .
+    profiles: ["scrape"]          # only started via `docker compose run scraper`
+    depends_on: [qdrant]
+    volumes:
+      - .:/app                    # script and JSON output in the project directory
+    environment:
+      QDRANT_URL: ${QDRANT_INTERNAL_URL:-http://qdrant:6333}
+      QDRANT_COLLECTION: ${QDRANT_COLLECTION:-documents}
+      QDRANT_VECTOR_SIZE: ${QDRANT_VECTOR_SIZE:-1024}
+      QDRANT_DISTANCE: ${QDRANT_DISTANCE:-Cosine}
+      MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
+      MISTRAL_EMBED_MODEL: ${MISTRAL_EMBED_MODEL:-mistral-embed}
+      BM25_LANGUAGE: ${BM25_LANGUAGE:-german}
+      CHUNK_SIZE: ${CHUNK_SIZE:-1000}
+      CHUNK_OVERLAP: ${CHUNK_OVERLAP:-150}
+
+volumes:
+  qdrant_data:

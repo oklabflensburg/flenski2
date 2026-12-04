@@ -1,0 +1,254 @@
+/* Flenski – Chat-Frontend (Logik) */
+
+const form = document.getElementById("chat-form");
+const input = document.getElementById("input");
+const sendBtn = document.getElementById("send-btn");
+const messagesEl = document.getElementById("messages");
+const suggestionsEl = document.getElementById("suggestions");
+
+// --- Markdown-Rendering (Antworten des Modells sind Markdown) ---
+
+function escapeHtml(text) {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function renderInline(text) {
+  return text
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, "$1<em>$2</em>")
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,
+             '<a href="$2" target="_blank" rel="noopener">$1</a>');
+}
+
+function renderMarkdown(markdown) {
+  const lines = escapeHtml(markdown).split("\n");
+  let html = "";
+  let listType = null;          // null | "ul" | "ol"
+  let paragraph = [];
+
+  const flushParagraph = () => {
+    if (paragraph.length > 0) {
+      html += `<p>${renderInline(paragraph.join("<br>"))}</p>`;
+      paragraph = [];
+    }
+  };
+  const closeList = () => {
+    if (listType) { html += `</${listType}>`; listType = null; }
+  };
+
+  for (const raw of lines) {
+    const line = raw.trimEnd();
+    if (/^\s*$/.test(line)) { flushParagraph(); closeList(); continue; }
+
+    const heading = line.match(/^(#{1,6})\s+(.*)$/);
+    if (heading) {
+      flushParagraph(); closeList();
+      const level = Math.min(heading[1].length + 1, 6);
+      html += `<h${level}>${renderInline(heading[2])}</h${level}>`;
+      continue;
+    }
+
+    if (/^\s*\\?(-{3,}|\*{3,}|_{3,})$/.test(line)) {
+      flushParagraph(); closeList();
+      html += "<hr />";
+      continue;
+    }
+
+    const ulItem = line.match(/^\s*[-*+]\s+(.*)$/);
+    if (ulItem) {
+      flushParagraph();
+      if (listType !== "ul") { closeList(); html += "<ul>"; listType = "ul"; }
+      html += `<li>${renderInline(ulItem[1])}</li>`;
+      continue;
+    }
+
+    const olItem = line.match(/^\s*\d+\.\s+(.*)$/);
+    if (olItem) {
+      flushParagraph();
+      if (listType !== "ol") { closeList(); html += "<ol>"; listType = "ol"; }
+      html += `<li>${renderInline(olItem[1])}</li>`;
+      continue;
+    }
+
+    paragraph.push(line);
+  }
+  flushParagraph();
+  closeList();
+  return html;
+}
+
+// --- Chat-Verlauf ---
+// Der Verlauf bleibt im Browser (rohes Markdown); das Backend ist zustandslos.
+const history = [];
+
+function addMessage(role, text, { error = false } = {}) {
+  const el = document.createElement("div");
+  el.className = `msg ${role}${error ? " error" : ""}`;
+  if (role === "assistant") {
+    el.innerHTML = renderMarkdown(text);
+  } else {
+    el.textContent = text; // Benutzereingaben nie als HTML interpretieren
+  }
+  messagesEl.appendChild(el);
+  return el;
+}
+
+function addTyping() {
+  const el = document.createElement("div");
+  el.className = "msg assistant typing";
+  el.textContent = "Flenski recherchiert";
+  messagesEl.appendChild(el);
+  scrollDown();
+  return el;
+}
+
+// --- Recherchetransparenz: welche Suchen das Modell ausgeführt hat ---
+
+const MODE_LABELS = { hybrid: "Hybrid", lexical: "Lexikalisch", semantic: "Semantisch" };
+const TYPE_LABELS = {
+  "session package": "Sitzungspaket", invitation: "Einladung", agenda: "Tagesordnung",
+  minutes: "Niederschrift", protocol: "Protokoll", "resolution text": "Beschlusstext",
+  "resolution draft": "Beschlussvorlage", motion: "Vorlage/Antrag", "info text": "Infotext",
+  "objection note": "Einwandvermerk", announcement: "Bekanntmachung",
+  supplement: "Ergänzung", amendment: "Nachtrag", other: "Sonstiges",
+};
+
+function asList(value) {
+  if (!value) return [];
+  return Array.isArray(value) ? value : [value];
+}
+
+function addSearches(searches) {
+  if (!searches || searches.length === 0) return;
+
+  const wrap = document.createElement("details");
+  wrap.className = "searches";
+
+  const summary = document.createElement("summary");
+  summary.textContent = `🔍 Recherche: ${searches.length} ` +
+      (searches.length === 1 ? "Suchanfrage" : "Suchanfragen");
+  wrap.appendChild(summary);
+
+  for (const s of searches) {
+    const item = document.createElement("div");
+    item.className = "search-item";
+
+    const parts = [];
+    parts.push(`<b>Suche:</b> „${escapeHtml(s.query || "")}“`);
+    parts.push(`Modus: ${MODE_LABELS[s.mode] || s.mode || "Hybrid"}`);
+
+    const committees = asList(s.committee);
+    if (committees.length > 0) {
+      parts.push(`Gremium: ${committees.map(escapeHtml).join(", ")}`);
+    }
+    const types = asList(s.doc_type);
+    if (types.length > 0) {
+      parts.push(`Dokumenttyp: ${types.map((t) => escapeHtml(TYPE_LABELS[t] || t)).join(", ")}`);
+    }
+    if (s.date_from || s.date_to) {
+      parts.push(`Zeitraum: ${s.date_from || "Anfang"} – ${s.date_to || "heute"}`);
+    }
+    if (s.recency_boost) {
+      parts.push(`Aktualitätsboost: ${Math.round(s.recency_boost * 100)} %`);
+    }
+    if (s.result_count !== undefined) {
+      parts.push(`${s.result_count} Treffer`);
+    }
+
+    item.innerHTML = parts.join(" · ");
+    wrap.appendChild(item);
+  }
+
+  messagesEl.appendChild(wrap);
+}
+
+function addSources(sources) {
+  if (!sources || sources.length === 0) return;
+  const wrap = document.createElement("div");
+  wrap.className = "sources";
+
+  const title = document.createElement("p");
+  title.className = "sources-title";
+  title.textContent = "Quellen:";
+  wrap.appendChild(title);
+
+  for (const source of sources) {
+    const chip = document.createElement("a");
+    chip.className = "source-chip";
+    chip.href = source.url;
+    chip.target = "_blank";
+    chip.rel = "noopener";
+    chip.title = `${source.type || ""} · ${source.committee || ""} ${source.meeting_date || ""}`.trim();
+
+    const icon = document.createElement("span");
+    icon.textContent = "📄";
+    const name = document.createElement("span");
+    name.className = "name";
+    name.textContent = source.title || source.url;
+    chip.append(icon, name);
+    wrap.appendChild(chip);
+  }
+  messagesEl.appendChild(wrap);
+}
+
+function scrollDown() {
+  document.querySelector("main").scrollTop = 1e9;
+}
+
+async function ask(question) {
+  if (!question.trim()) return;
+  suggestionsEl.remove?.();
+
+  history.push({ role: "user", content: question });
+  addMessage("user", question);
+  input.value = "";
+  sendBtn.disabled = true;
+  input.disabled = true;
+
+  const typing = addTyping();
+
+  try {
+    const response = await fetch("/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: history }),
+    });
+    const data = await response.json();
+    typing.remove();
+
+    if (!response.ok) {
+      addMessage("assistant", `Entschuldigung, da ist etwas schiefgelaufen: ${data.detail || `HTTP ${response.status}`}`, { error: true });
+      history.pop(); // Fehlgeschlagene Anfrage nicht im Verlauf behalten
+      return;
+    }
+
+    const answer = data.answer || "(keine Antwort)";
+    history.push({ role: "assistant", content: answer });
+    addMessage("assistant", answer);
+    addSearches(data.searches);
+    addSources(data.sources);
+  } catch (err) {
+    typing.remove();
+    addMessage("assistant", `Flenski ist gerade nicht erreichbar: ${err.message}`, { error: true });
+    history.pop();
+  } finally {
+    sendBtn.disabled = false;
+    input.disabled = false;
+    input.focus();
+    scrollDown();
+  }
+}
+
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  ask(input.value);
+});
+
+for (const button of document.querySelectorAll(".suggestion")) {
+  button.addEventListener("click", () => ask(button.dataset.q));
+}

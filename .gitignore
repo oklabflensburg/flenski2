@@ -1,0 +1,9 @@
+# Environment configuration (contains local settings, never commit)
+.env
+
+# Python
+__pycache__/
+*.pyc
+
+# Scraped data
+data/

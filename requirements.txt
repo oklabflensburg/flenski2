@@ -1,0 +1,4 @@
+beautifulsoup4>=4.12
+pymupdf>=1.25
+fastembed>=0.6
+mistralai>=1.0
