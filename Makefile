@@ -1,8 +1,13 @@
 ENV_FILE ?= .env
-PROD ?= 0
-
 # PROD=1 applies docker-compose.prod.yml on top of the base file: loopback-only
 # ports (behind the host nginx) and API_ROOT_PATH=/api. Used on the server.
+# Safety: a `.prod` marker file in the project root makes PROD the default,
+# so a bare `make up`/`make collection`/`make ingest` on the server cannot
+# recreate containers with public dev ports. (On the server: `touch .prod`.)
+PROD ?= $(shell test -e .prod && echo 1 || echo 0)
+
+# With PROD=1 the override file is applied on top of the base compose file
+# (loopback-only ports, API_ROOT_PATH=/api).
 ifeq ($(PROD),1)
 COMPOSE := docker compose --env-file $(ENV_FILE) -f docker-compose.yml -f docker-compose.prod.yml
 else

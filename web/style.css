@@ -260,3 +260,5 @@ footer {
   padding-bottom: 2rem;
 }
 footer a { color: var(--muted); }
+.site-nav { margin-bottom: 0.4rem; }
+.site-nav a[aria-current="page"] { color: var(--ink); font-weight: 600; }

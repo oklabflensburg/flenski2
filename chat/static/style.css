@@ -210,6 +210,15 @@ main {
 
 footer { padding: 0.75rem 0 1rem; }
 
+.site-nav {
+  margin: 0.5rem 0 0;
+  font-size: 0.72rem;
+  text-align: center;
+}
+.site-nav a { color: var(--muted); }
+.site-nav a:hover { color: var(--accent); }
+.site-nav a[aria-current="page"] { color: var(--ink); font-weight: 600; }
+
 #chat-form { display: flex; gap: 0.5rem; }
 
 #input {
