@@ -70,7 +70,9 @@ Typical refresh cycle: `make scrape && make ingest`.
 - `docker-compose.prod.yml` (applied with `PROD=1`) binds all ports to
   `127.0.0.1` behind the host nginx and sets `API_ROOT_PATH=/api`. Production
   must stay loopback-only; the deploy fails if a container listens publicly.
-- `make collection` and `make purge` are destructive (delete vectors / data).
+- `make collection`, `make reset` and `make purge` are destructive (delete
+  vectors / data). `make reset` deletes the collection and clears all pipeline
+  files (documents.json, PDF cache, fastembed cache, ingest state).
 - Qdrant payload indexes and the collection schema derive from
   `data/documents.schema.json` — change the scraper export format there first,
   then `create_collection.py`, then ingest.

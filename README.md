@@ -91,7 +91,7 @@ is reachable at `https://flenski.hendrikgoebel.de/stats/`
 | `make logs`, `logs-qdrant`, `logs-api` | Follow logs (Ctrl+C)                                 |
 | `make scrape`         | Run the scraper. `ARGS="--start 2026-01-01 --end 2026-01-31"`     |
 | `make collection`     | (Re)create the Qdrant collection. Deletes existing data (warning) |
-| `make delete-collection` | Delete the Qdrant collection, all its vectors and the ingest state. `ARGS="--collection foo --yes"` |
+| `make reset`          | WARNING: delete the Qdrant collection and all pipeline files: `documents.json`, PDF cache, fastembed cache, ingest state |
 | `make ingest`         | Index documents. `ARGS="--dry-run"` or `ARGS="--rebuild"`         |
 | `make summary`        | Ingest summary from the local data files                          |
 | `make stats`          | Statistics from the API as JSON (dashboard: `API_URL/`)         |
@@ -101,7 +101,6 @@ is reachable at `https://flenski.hendrikgoebel.de/stats/`
 | `make build`          | Build images, pull Qdrant                                         |
 | `make clean`          | Remove containers, keep the volume                                |
 | `make purge`          | Remove containers AND data (destructive)                         |
-| `make reset-pipeline` | WARNING: remove all pipeline files: `documents.json`, PDF cache, fastembed cache, ingest state (Qdrant is kept) |
 
 The interactive menu (`python3 manage.py`) is a prompt-driven alternative to
 the make targets, including a CLI search against the API.

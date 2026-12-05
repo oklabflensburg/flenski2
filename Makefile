@@ -19,7 +19,7 @@ API_URL    := http://localhost:8000
 WEB_URL    := http://localhost:8081
 CHAT_URL   := http://localhost:8082
 
-.PHONY: help build up down restart status logs logs-qdrant logs-api scrape collection delete-collection ingest summary stats mcp mcp-test menu clean purge reset-pipeline
+.PHONY: help build up down restart status logs logs-qdrant logs-api scrape collection reset ingest summary stats mcp mcp-test menu clean purge
 
 help: ## Show target names with description
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -71,8 +71,10 @@ scrape: ## Run the scraper in Docker, writes data/documents.json (ARGS="--start 
 collection: ## (Re)create the Qdrant collection from data/documents.schema.json; deletes existing data
 	$(COMPOSE) run --rm scraper scripts/create_collection.py
 
-delete-collection: ## Delete the Qdrant collection and all its vectors (ARGS="--collection foo --yes")
-	$(COMPOSE) run --rm scraper scripts/delete_collection.py $(ARGS)
+reset: ## WARNING: delete the Qdrant collection and all pipeline files (documents.json, PDF cache, fastembed cache, ingest state)
+	$(COMPOSE) run --rm scraper scripts/delete_collection.py --yes
+	$(COMPOSE) run --rm scraper -c "import os, shutil; [shutil.rmtree(p, ignore_errors=True) for p in ('data/pdf_cache', 'data/.cache')]; [os.remove(p) for p in ('data/documents.json', 'data/ingest_state.json') if os.path.exists(p)]"
+	@echo "Done. Rebuild from scratch with: make collection && make scrape && make ingest"
 
 ingest: ## Ingest all remaining documents from data/documents.json into Qdrant (ARGS="--dry-run --rebuild")
 	$(COMPOSE) run --rm scraper scripts/ingest.py $(ARGS)
@@ -102,13 +104,3 @@ clean: down ## Remove containers, keep the volume
 
 purge: clean ## WARNING: remove containers AND volume (all data is lost)
 	$(COMPOSE) down -v
-
-reset-pipeline: ## WARNING: remove all pipeline files: documents.json, PDF cache, fastembed cache, ingest state (the Qdrant collection is kept)
-	@echo "Removing pipeline files:"
-	@echo "  data/documents.json   (scrape export)"
-	@echo "  data/pdf_cache/       (downloaded PDFs)"
-	@echo "  data/.cache/          (fastembed model cache)"
-	@echo "  data/ingest_state.json (incremental ingest state)"
-	@rm -rf data/pdf_cache data/.cache
-	@rm -f data/documents.json data/ingest_state.json
-	@echo "Done. Qdrant is untouched - run 'make collection' to also start with a fresh collection."

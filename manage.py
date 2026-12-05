@@ -159,13 +159,12 @@ def action_search() -> None:
         print(f"  {snippet[:200]}…")
 
 
-def action_delete_collection() -> None:
-    print("\nDelete the Qdrant collection (destructive!)")
-    name = ask("  Collection name", os.environ.get("QDRANT_COLLECTION", "documents"))
-    if not name:
-        return
-    if confirm(f"  Delete collection '{name}' and ALL its vectors?"):
-        make("delete-collection", f"ARGS=--collection {name} --yes")
+def action_reset() -> None:
+    print("\nWARNING: this deletes the Qdrant collection AND removes all")
+    print("         pipeline files: data/documents.json, data/pdf_cache/,")
+    print("         data/.cache/, data/ingest_state.json")
+    if confirm("  Delete the collection and clear all pipeline files?"):
+        make("reset")
     else:
         print("  Cancelled.")
 
@@ -175,18 +174,6 @@ def action_purge() -> None:
     print("         ALL ingested vectors will be lost.")
     if confirm("  Drop everything?"):
         make("purge")
-    else:
-        print("  Cancelled.")
-
-
-def action_reset_pipeline() -> None:
-    print("\nWARNING: this removes ALL files the pipeline has produced locally:")
-    print("         data/documents.json, data/pdf_cache/, data/.cache/,")
-    print("         data/ingest_state.json")
-    print("         The Qdrant collection is NOT touched (use the menu")
-    print("         option 'Create Qdrant collection' for a fresh collection).")
-    if confirm("  Remove all pipeline files?"):
-        make("reset-pipeline")
     else:
         print("  Cancelled.")
 
@@ -205,7 +192,7 @@ MENU = """
  5) Follow logs
  6) Scrape documents (period prompt)
  7) Create Qdrant collection (from schema)
- 8) Delete Qdrant collection   (destructive!)
+ 8) Reset: delete collection and all pipeline files   (destructive!)
  9) Ingest documents (all remaining, no time period)
 10) Show ingest summary (documents downloaded and in Qdrant)
 11) Search documents (via API)
@@ -213,7 +200,6 @@ MENU = """
 13) Rebuild images
 14) Remove containers, keep data
 15) Remove containers AND data   (destructive!)
-16) Remove all pipeline files   (destructive! documents.json, caches, state)
  0) Exit
 """
 
@@ -225,7 +211,7 @@ ACTIONS = {
     "5": action_logs,
     "6": action_scrape,
     "7": lambda: make("collection"),
-    "8": action_delete_collection,
+    "8": action_reset,
     "9": action_ingest,
     "10": lambda: make("summary"),
     "11": action_search,
@@ -233,7 +219,6 @@ ACTIONS = {
     "13": lambda: make("build"),
     "14": lambda: make("clean"),
     "15": action_purge,
-    "16": action_reset_pipeline,
 }
 
 

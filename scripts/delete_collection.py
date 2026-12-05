@@ -12,8 +12,7 @@ confirms interactively.
 Usage (container):
   docker compose run --rm scraper scripts/delete_collection.py --yes
 
-  make delete-collection                 # default collection, asks for confirmation
-  make delete-collection ARGS="--collection foo --yes"
+  make reset   # deletes the collection and clears all pipeline files
 """
 
 from __future__ import annotations
