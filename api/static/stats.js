@@ -106,12 +106,18 @@ function renderRequests(requests) {
 
   setText("stat-search-total", fmtNum(search.total));
   setText("stat-search-meta", `letzte 24 h: ${fmtNum(search.last_24h)}` +
-    ` · Ø ${fmtDuration(search.avg_ms)} · Fehler: ${fmtNum(search.errors)}` +
-    ` · Tokens: ${fmtNum(search.tokens_total)}`);
+    ` · Ø ${fmtDuration(search.avg_ms)} · Fehler: ${fmtNum(search.errors)}`);
   setText("stat-chat-total", fmtNum(chat.total));
   setText("stat-chat-meta", `letzte 24 h: ${fmtNum(chat.last_24h)}` +
-    ` · Ø ${fmtDuration(chat.avg_ms)} · Fehler: ${fmtNum(chat.errors)}` +
-    ` · Tokens: ${fmtNum(chat.tokens_total)}`);
+    ` · Ø ${fmtDuration(chat.avg_ms)} · Fehler: ${fmtNum(chat.errors)}`);
+
+  // Token usage (Mistral)
+  setText("stat-chat-tokens", fmtNum(chat.tokens_total));
+  setText("stat-chat-tokens-meta", `Eingabe: ${fmtNum(chat.tokens_prompt)}` +
+    ` · Ausgabe: ${fmtNum(chat.tokens_completion)}`);
+  setText("stat-search-tokens", fmtNum(search.tokens_total));
+  setText("stat-search-tokens-meta",
+    `Embedding der Suchanfragen · Ø ${fmtNum(search.total ? Math.round(search.tokens_total / search.total) : 0)} / Anfrage`);
 
   renderChart("chart-days", (requests.per_day || []).map((day) => ({
     label: new Date(`${day.day}T00:00:00`).toLocaleDateString("de-DE", {
@@ -207,13 +213,23 @@ function render(data) {
   setText("stat-pending", fmtNum(pipeline.pending));
   setText("stat-notext", fmtNum(pipeline.no_text));
 
-  const ingest = (data.requests || {}).ingest || {};
+  const requests = data.requests || {};
+  const ingest = requests.ingest || {};
   setText("stat-ingest-tokens", fmtNum(ingest.tokens_total));
   setText("stat-ingest-meta", ingest.total
     ? `Mistral-Embeddings · ${fmtNum(ingest.total)} Ingest-Lauf/Läufe`
     : "Mistral-Embeddings (noch kein Lauf erfasst)");
 
-  renderRequests(data.requests || {});
+  // Token usage (Mistral): grand total across chat, search and ingest
+  const tokenTotal = requests.total || {};
+  const searchTokens = (requests.search || {}).tokens_total || 0;
+  const chatTokens = (requests.chat || {}).tokens_total || 0;
+  setText("stat-tokens-total", fmtNum(tokenTotal.tokens_total));
+  setText("stat-tokens-meta",
+    `Chat: ${fmtNum(chatTokens)} · Suche: ${fmtNum(searchTokens)}` +
+    ` · Ingest: ${fmtNum(ingest.tokens_total || 0)}`);
+
+  renderRequests(requests);
   renderDistTable("dist-types", index.by_type);
   renderDistTable("dist-committees", index.by_committee);
 

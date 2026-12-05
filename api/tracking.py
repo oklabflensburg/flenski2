@@ -47,10 +47,12 @@ CREATE INDEX IF NOT EXISTS idx_requests_ts ON requests (ts);
 
 _EMPTY_BLOCK = {"total": 0, "last_24h": 0, "avg_ms": None, "errors": 0,
                 "tokens_prompt": 0, "tokens_completion": 0, "tokens_total": 0}
+_EMPTY_TOTAL = {"tokens_prompt": 0, "tokens_completion": 0, "tokens_total": 0}
 EMPTY_STATS: dict = {
     "search": dict(_EMPTY_BLOCK),
     "chat": dict(_EMPTY_BLOCK),
     "ingest": dict(_EMPTY_BLOCK),
+    "total": dict(_EMPTY_TOTAL),
     "per_day": [],
     "recent": [],
 }
@@ -162,10 +164,19 @@ def request_stats(db_path: str) -> dict:
         per_day.append({"day": day, "search": counted.get("search", 0),
                         "chat": counted.get("chat", 0)})
 
+    # Token totals across all kinds (chat, search, ingest)
+    all_tokens_prompt = sum(block["tokens_prompt"] for block in totals.values())
+    all_tokens_completion = sum(block["tokens_completion"] for block in totals.values())
+
     return {
         "search": _kind_block(totals, recent_counts, "search"),
         "chat": _kind_block(totals, recent_counts, "chat"),
         "ingest": _kind_block(totals, recent_counts, "ingest"),
+        "total": {
+            "tokens_prompt": all_tokens_prompt,
+            "tokens_completion": all_tokens_completion,
+            "tokens_total": all_tokens_prompt + all_tokens_completion,
+        },
         "per_day": per_day,
         "recent": recent,
     }
