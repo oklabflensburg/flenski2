@@ -194,12 +194,11 @@ MENU = """
  7) Create Qdrant collection (from schema)
  8) Reset: delete collection and all pipeline files   (destructive!)
  9) Ingest documents (all remaining, no time period)
-10) Show ingest summary (documents downloaded and in Qdrant)
-11) Search documents (via API)
-12) Show statistics (from the API)
-13) Rebuild images
-14) Remove containers, keep data
-15) Remove containers AND data   (destructive!)
+10) Search documents (via API)
+11) Show statistics (from the API)
+12) Rebuild images
+13) Remove containers, keep data
+14) Remove containers AND data   (destructive!)
  0) Exit
 """
 
@@ -213,12 +212,11 @@ ACTIONS = {
     "7": lambda: make("collection"),
     "8": action_reset,
     "9": action_ingest,
-    "10": lambda: make("summary"),
-    "11": action_search,
-    "12": lambda: make("stats"),
-    "13": lambda: make("build"),
-    "14": lambda: make("clean"),
-    "15": action_purge,
+    "10": action_search,
+    "11": lambda: make("stats"),
+    "12": lambda: make("build"),
+    "13": lambda: make("clean"),
+    "14": action_purge,
 }
 
 

@@ -25,7 +25,7 @@ scrape.py ──▶ data/documents.json ──▶ scripts/ingest.py ──▶ Qd
 - `scrape.py` – scrapes meetings + PDF links (SD.NET RIM) into `data/documents.json`.
 - `scripts/` – `create_collection.py`, `delete_collection.py`, `ingest.py`
   (download → extract → chunk → embed → upsert, incremental via
-  `data/ingest_state.json`), `summary.py`.
+  `data/ingest_state.json`).
 - `api/` – FastAPI: `POST /search` (hybrid/lexical/semantic modes, filters,
   recency boost), `/health`, `/stats` dashboard. Request tracking in
   `api/tracking.py`, SQLite at `data/stats.db` (pruned after 90 days; chat
@@ -53,7 +53,6 @@ make up           # build + start Qdrant, API, web, chat
 make scrape       # scrape into data/documents.json (ARGS="--start 2026-01-01 --end 2026-01-31")
 make collection    # (re)create Qdrant collection — DELETES existing data
 make ingest       # index documents (ARGS="--dry-run" / "--rebuild")
-make summary      # ingest summary from local data files
 make stats        # JSON from the API /stats
 make mcp-test     # exercise the MCP server
 make down         # stop everything (data kept)

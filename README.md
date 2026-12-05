@@ -93,7 +93,6 @@ is reachable at `https://flenski.hendrikgoebel.de/stats/`
 | `make collection`     | (Re)create the Qdrant collection. Deletes existing data (warning) |
 | `make reset`          | WARNING: delete the Qdrant collection and all pipeline files: `documents.json`, PDF cache, fastembed cache, ingest state |
 | `make ingest`         | Index documents. `ARGS="--dry-run"` or `ARGS="--rebuild"`         |
-| `make summary`        | Ingest summary from the local data files                          |
 | `make stats`          | Statistics from the API as JSON (dashboard: `API_URL/`)         |
 | `make menu`           | Interactive management menu (alternative to the targets)          |
 | `make mcp-test`       | Test the MCP server (list tools, health check, search)            |
