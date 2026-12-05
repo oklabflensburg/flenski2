@@ -31,11 +31,15 @@ QDRANT_COLLECTION = os.environ.get("QDRANT_COLLECTION", "documents")
 MISTRAL_API_KEY = os.environ.get("MISTRAL_API_KEY", "")
 MISTRAL_EMBED_MODEL = os.environ.get("MISTRAL_EMBED_MODEL", "mistral-embed")
 BM25_LANGUAGE = os.environ.get("BM25_LANGUAGE", "german")
+# Behind a reverse proxy that serves the API under a path prefix
+# (e.g. https://flenski.hendrikgoebel.de/api) set API_ROOT_PATH=/api
+API_ROOT_PATH = os.environ.get("API_ROOT_PATH", "")
 
 app = FastAPI(
     title="Ratsinfo API",
     description="Control API for Qdrant (council meeting documents of the city of Flensburg)",
     version="0.3.0",
+    root_path=API_ROOT_PATH,
 )
 
 # The frontend (web service) calls the API from another origin

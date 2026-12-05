@@ -1,0 +1,53 @@
+# Deploys the Flenski stack to the production server.
+#
+# The server keeps a clone of this repository at /opt/flenski and pulls the
+# latest main, then rebuilds and restarts the Docker Compose stack with the
+# production environment file (.env.prod, kept only on the server).
+#
+# Required repository secrets (Settings → Secrets and variables → Actions):
+#   SSH_HOST        e.g. flenski.hendrikgoebel.de
+#   SSH_USER        user with access to /opt/flenski and the docker group
+#   SSH_PRIVATE_KEY private key whose public counterpart is in the server's
+#                   ~/.ssh/authorized_keys (ed25519, single-line PEM format)
+# Optional:
+#   SSH_PORT        if not 22
+
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to production
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: ${{ secrets.SSH_PORT || 22 }}
+          script_stop: true
+          script: |
+            set -euo pipefail
+            cd /opt/flenski
+
+            # Never deploy a diverged checkout.
+            git fetch origin main
+            git reset --hard origin/main
+
+            # Rebuild and restart the stack (data volume is kept).
+            make ENV_FILE=.env.prod up
+
+            # Fail the job if the containers are not healthy afterwards.
+            docker compose --env-file .env.prod ps --status running \
+              --format 'table {{.Name}}\t{{.Status}}'

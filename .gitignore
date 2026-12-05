@@ -1,5 +1,6 @@
-# Environment configuration (contains local settings, never commit)
+# Environment configuration (contains local settings and secrets, never commit)
 .env
+.env.prod
 
 # Python
 __pycache__/

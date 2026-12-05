@@ -157,6 +157,48 @@ language (`BM25_LANGUAGE`, default german) and chunking
 └── docker-compose.yml
 ```
 
+## Production
+
+`.env.prod` contains a production configuration: all host ports are bound to
+`127.0.0.1` only (nothing public) and moved out of common ranges to avoid
+conflicts — Qdrant 16333/16334, API 18000, web 18081, Flenski 18082. Use it
+for every make target:
+
+```bash
+make ENV_FILE=.env.prod up
+make ENV_FILE=.env.prod scrape
+make ENV_FILE=.env.prod ingest
+```
+
+The search UI calls the API same-origin (the web container proxies
+`/search`, `/health`, `/docs`, `/openapi.json` to the api service), so the
+stack works unchanged behind a host nginx.
+
+A ready-to-use nginx server block for `flenski.hendrikgoebel.de` lives in
+`deploy/nginx-flenski.conf` (deploy path on the server: `/opt/flenski`).
+It routes:
+
+| Path       | Service                  | Notes                                                |
+|------------|---------------------------|------------------------------------------------------|
+| `/`        | Flenski chat (UI + /chat) | `127.0.0.1:18082`                                    |
+| `/api/...` | Search REST API          | `127.0.0.1:18000`, prefix stripped; `API_ROOT_PATH=/api` (set in `.env.prod`) fixes the OpenAPI docs URLs |
+| `/mcp`     | MCP server (HTTP)        | `127.0.0.1:18083`, streamable HTTP for remote clients |
+
+For the search UI instead, proxy `location /` to `http://127.0.0.1:18081`;
+`/search` and `/health` work same-origin automatically. Qdrant
+(16333/16334) stays internal — expose it via nginx only if you really need
+to, and protect it if you do.
+
+### MCP over HTTP
+
+The MCP server runs in two modes: `stdio` (compose service `mcp`, spawned
+per client connection, no port) and `streamable-http` (compose service
+`mcp-http`, port `MCP_HTTP_PORT`, starts with `make up`). The server
+validates the `Host` header (DNS rebinding protection) and allows
+`127.0.0.1`/`localhost` by default (`MCP_ALLOWED_HOSTS` to extend); the
+nginx config sends `Host: 127.0.0.1:18083` accordingly. Register the remote
+server in an MCP client as: `https://flenski.hendrikgoebel.de/mcp`.
+
 ## Development notes
 
 - The feature spec with requirements and verification records lives in

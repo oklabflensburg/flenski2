@@ -63,14 +63,18 @@ Goal: store extracted PDF text with the scraped metadata in a Qdrant hybrid coll
   metadata badges and expandable chunk text; document titles link to the
   source PDF. After each search, a status line summarizes the effective query
   (query text, mode, filters, recency boost, hit count).
-- **R10 MCP server.** A stdio MCP server under `mcp/` (official Python SDK,
+- **R10 MCP server.** An MCP server under `mcp/` (official Python SDK,
   pinned `mcp<2`) exposes the query API as tools for other apps: `search`
   (query, mode, filters, recency boost; delegates to `POST /search`) and
-  `health`. Compose service `mcp` (profile `mcp`, spawned per client
-  connection via `docker compose run --rm -T mcp`), talks to the API via
-  `API_INTERNAL_URL`. `make mcp-test` runs a stdio client that lists the
-  tools and performs a health check and a search; `make mcp` prints the
-  registration snippets for MCP clients.
+  `health`. Two transports: stdio (compose service `mcp`, profile `mcp`,
+  spawned per client connection via `docker compose run --rm -T mcp`) and
+  streamable HTTP (compose service `mcp-http`, port `MCP_HTTP_PORT`, starts
+  with `make up`, endpoint `/mcp`). HTTP mode validates the Host header
+  (DNS rebinding protection; allowlist via `MCP_ALLOWED_HOSTS`,
+  127.0.0.1/localhost by default). Talks to the API via `API_INTERNAL_URL`.
+  `make mcp-test` runs a stdio client that lists the tools and performs a
+  health check and a search; `make mcp` prints the registration snippets
+  for MCP clients.
 - **R11 Flenski chat assistant.** AI chat website ("Flenski", German UI) that
   informs citizens about Flensburg city politics. Service under `chat/`
   (port `CHAT_PORT`, default 8082): FastAPI backend that is an MCP *client* —

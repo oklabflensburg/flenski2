@@ -1,4 +1,5 @@
-COMPOSE := docker compose
+ENV_FILE ?= .env
+COMPOSE := docker compose --env-file $(ENV_FILE)
 QDRANT_URL := http://localhost:6333
 API_URL    := http://localhost:8000
 WEB_URL    := http://localhost:8081
@@ -8,6 +9,8 @@ CHAT_URL   := http://localhost:8082
 
 help: ## Show target names with description
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
+	@echo ""
+	@echo "Use a different environment file with: make ENV_FILE=.env.prod <target>"
 
 menu: ## Interactive management menu (alternative to the individual targets)
 	@python3 manage.py

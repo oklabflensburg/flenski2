@@ -1,6 +1,8 @@
 /* Ratsinfo Flensburg – Such-Frontend (Logik) */
 
-const API_URL = new URLSearchParams(location.search).get("api") || "http://localhost:8000";
+// API-Basis-URL: standardmäßig same-origin (der Web-Container proxyt
+// /search selbst an den API-Container); optional per ?api=... überschreiben.
+const API_URL = new URLSearchParams(location.search).get("api") || "";
 
 // Anzeigename (deutsch) für die Dokumenttypen aus dem API-Payload
 const DOC_TYPES = [
@@ -267,7 +269,7 @@ async function runSearch(event) {
       resultsEl.appendChild(resultCard(hit));
     }
   } catch (err) {
-    showStatus(`Die API ist unter ${API_URL} nicht erreichbar: ${err.message}`, true);
+    showStatus(`Die Such-API ist nicht erreichbar: ${err.message}`, true);
   } finally {
     searchBtn.disabled = false;
   }

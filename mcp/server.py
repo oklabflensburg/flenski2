@@ -23,10 +23,26 @@ import urllib.error
 import urllib.request
 
 from mcp.server.fastmcp import FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
 
 API_URL = os.environ.get("API_URL", "http://localhost:8000").rstrip("/")
 
-mcp = FastMCP("ratsinfo-search")
+# Host validation (DNS rebinding protection). FastMCP enables it with an
+# empty allowlist when binding to 0.0.0.0, which rejects every request
+# (HTTP 421) - so the allowlist is set explicitly. Portless and port-suffixed
+# variants both match, for the nginx reverse proxy (Host: 127.0.0.1:18083)
+# and direct local access (Host: localhost:8003).
+mcp = FastMCP(
+    "ratsinfo-search",
+    transport_security=TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=os.environ.get(
+            "MCP_ALLOWED_HOSTS",
+            "127.0.0.1,127.0.0.1:*,localhost,localhost:*,[::1]:*,[::1]").split(","),
+        allowed_origins=[
+            o for o in os.environ.get("MCP_ALLOWED_ORIGINS", "").split(",") if o],
+    ),
+)
 
 
 def api_request(method: str, path: str, body: dict | None = None) -> dict:
@@ -118,4 +134,13 @@ def health() -> str:
 
 
 if __name__ == "__main__":
-    mcp.run()
+    # stdio transport (default): spawned by an MCP client as a subprocess.
+    # "streamable-http": serves the tools over HTTP for remote clients
+    # (behind the host nginx, see deploy/).
+    transport = os.environ.get("MCP_TRANSPORT", "stdio")
+    if transport == "streamable-http":
+        mcp.settings.host = os.environ.get("MCP_HOST", "0.0.0.0")
+        mcp.settings.port = int(os.environ.get("MCP_PORT", "8000"))
+        mcp.run(transport="streamable-http")
+    else:
+        mcp.run()

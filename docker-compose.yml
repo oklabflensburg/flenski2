@@ -20,6 +20,7 @@ services:
       MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
       MISTRAL_EMBED_MODEL: ${MISTRAL_EMBED_MODEL:-mistral-embed}
       BM25_LANGUAGE: ${BM25_LANGUAGE:-german}
+      API_ROOT_PATH: ${API_ROOT_PATH:-}
     depends_on: [qdrant]
     restart: unless-stopped
 
@@ -30,6 +31,7 @@ services:
       - "${WEB_PORT:-8081}:80"            # static frontend
     volumes:
       - ./web:/usr/share/nginx/html:ro
+      - ./web/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on: [api]
     restart: unless-stopped
 
@@ -53,6 +55,17 @@ services:
     environment:
       API_URL: ${API_INTERNAL_URL:-http://api:8000}
     depends_on: [api]
+
+  mcp-http:
+    build: ./mcp
+    container_name: ratsinfo-mcp
+    ports:
+      - "${MCP_HTTP_PORT:-8003}:8000"     # MCP streamable HTTP (endpoint: /mcp)
+    environment:
+      MCP_TRANSPORT: streamable-http
+      API_URL: ${API_INTERNAL_URL:-http://api:8000}
+    depends_on: [api]
+    restart: unless-stopped
 
   scraper:
     build: .

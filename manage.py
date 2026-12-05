@@ -23,7 +23,9 @@ import sys
 import urllib.error
 import urllib.request
 
-API_PORT = os.environ.get("API_PORT", "8000")
+# Accepts plain ports ("8000") and bind specs ("127.0.0.1:18000")
+_raw_port = os.environ.get("API_PORT", "8000")
+API_PORT = _raw_port.rsplit(":", 1)[-1]
 API_URL = f"http://localhost:{API_PORT}"
 
 
