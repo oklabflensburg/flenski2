@@ -15,8 +15,8 @@ help: ## Show target names with description
 menu: ## Interactive management menu (alternative to the individual targets)
 	@python3 manage.py
 
-build: ## Build the api and scraper images, pull the Qdrant image
-	$(COMPOSE) build api scraper
+build: ## Build all local images (api, chat, mcp, scraper), pull the Qdrant image
+	$(COMPOSE) build --pull
 	$(COMPOSE) pull qdrant
 
 up: build ## Start Qdrant, the API, the search frontend and Flenski in the background
