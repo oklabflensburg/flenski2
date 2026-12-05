@@ -205,9 +205,14 @@ request goes to the web container, which serves the static files at `/`.
 Because the UI calls its API same-origin (`POST /search`), the exact
 location `/search` splits by method — GET/HEAD redirect to the page at
 `/search/`, everything else is passed to the web container, which proxies
-it to the api service. Qdrant
-(16333/16334) stays internal — expose it via nginx only if you really need
-to, and protect it if you do.
+it to the api service.
+
+The Qdrant dashboard is exposed at `/qdrant/dashboard` behind HTTP basic
+auth (`/etc/nginx/.htpasswd_qdrant` on the server). Important: the dashboard
+SPA calls the Qdrant REST API (`/collections`, `/readyz`, `/cluster/...`)
+at the domain root — it does NOT respect the `/qdrant` prefix — so nginx
+routes those REST paths to Qdrant as well (basic auth, same password file).
+The full, versioned nginx server block lives in `deploy/nginx-flenski.conf`.
 
 ### URLs and endpoints in production
 
@@ -224,6 +229,7 @@ Everything public is served over HTTPS at `https://flenski.hendrikgoebel.de`
 | `/api/docs` | Search API Swagger UI | GET |
 | `/api/openapi.json` | Search API OpenAPI schema | GET |
 | `/mcp` | MCP server, streamable HTTP (for MCP clients, not a browser page) | POST |
+| `/qdrant/dashboard` | Qdrant dashboard (basic auth) | GET |
 
 The `/api` prefix is stripped by nginx before the request reaches the API
 container; `API_ROOT_PATH=/api` (set in `docker-compose.prod.yml`) makes the generated
