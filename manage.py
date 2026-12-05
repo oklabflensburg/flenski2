@@ -182,10 +182,11 @@ MENU = """
  6) Scrape documents (period prompt)
  7) Create Qdrant collection (from schema)
  8) Ingest documents (time period prompt, default: last 7 days)
- 9) Search documents (via API)
-10) Rebuild images
-11) Remove containers, keep data
-12) Remove containers AND data   (destructive!)
+ 9) Show ingest summary (documents downloaded and in Qdrant)
+10) Search documents (via API)
+11) Rebuild images
+12) Remove containers, keep data
+13) Remove containers AND data   (destructive!)
  0) Exit
 """
 
@@ -198,10 +199,11 @@ ACTIONS = {
     "6": action_scrape,
     "7": lambda: make("collection"),
     "8": action_ingest,
-    "9": action_search,
-    "10": lambda: make("build"),
-    "11": lambda: make("clean"),
-    "12": action_purge,
+    "9": lambda: make("summary"),
+    "10": action_search,
+    "11": lambda: make("build"),
+    "12": lambda: make("clean"),
+    "13": action_purge,
 }
 
 

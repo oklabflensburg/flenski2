@@ -5,7 +5,7 @@ API_URL    := http://localhost:8000
 WEB_URL    := http://localhost:8081
 CHAT_URL   := http://localhost:8082
 
-.PHONY: help build up down restart status logs logs-qdrant logs-api scrape collection ingest mcp mcp-test env-prod menu clean purge
+.PHONY: help build up down restart status logs logs-qdrant logs-api scrape collection ingest summary mcp mcp-test env-prod menu clean purge
 
 help: ## Show target names with description
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -68,6 +68,9 @@ collection: ## (Re)create the Qdrant collection from data/documents.schema.json;
 
 ingest: ## Ingest data/documents.json into Qdrant (ARGS="--start 2026-01-01 --end 2026-01-31 --dry-run --rebuild --all"; default period: last 7 days until today)
 	$(COMPOSE) run --rm scraper scripts/ingest.py $(ARGS)
+
+summary: ## Show ingest summary: documents downloaded and stored in Qdrant
+	@python3 scripts/summary.py
 
 mcp-test: ## Test the MCP server (stdio): list tools, health check, run a search
 	$(COMPOSE) run --rm -T mcp python test_client.py
