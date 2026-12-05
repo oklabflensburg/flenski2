@@ -1,0 +1,86 @@
+# AGENTS.md
+
+Flenski – Ratsinformationssystem Flensburg: council documents from
+ratsinfo.flensburg.de are scraped, chunked, embedded (hybrid: Mistral
+`mistral-embed` dense + fastembed BM25 sparse) and upserted into a Qdrant
+collection, then served through a FastAPI search API, a German static web UI,
+an AI chat assistant (Flenski, MCP client + Mistral function calling) and an
+MCP server.
+
+Everything is user-facing German where visible to citizens (web UI, chat);
+code, identifiers and comments are English. Match that.
+
+## Architecture
+
+```
+scrape.py ──▶ data/documents.json ──▶ scripts/ingest.py ──▶ Qdrant (hybrid)
+                                                              │
+                 ┌────────────────────────────────────────────┼─────────┐
+                 ▼                        ▼                   ▼         ▼
+             api/ (FastAPI)         web/ (nginx, static)   chat/      mcp/
+             /search, /stats        search UI              AI chat     MCP server
+                                     │ (fetches /api)  (MCP client)  (stdio/http)
+```
+
+- `scrape.py` – scrapes meetings + PDF links (SD.NET RIM) into `data/documents.json`.
+- `scripts/` – `create_collection.py`, `delete_collection.py`, `ingest.py`
+  (download → extract → chunk → embed → upsert, incremental via
+  `data/ingest_state.json`), `summary.py`.
+- `api/` – FastAPI: `POST /search` (hybrid/lexical/semantic modes, filters,
+  recency boost), `/health`, `/stats` dashboard. Request tracking in
+  `api/tracking.py`, SQLite at `data/stats.db` (pruned after 90 days; chat
+  questions are never stored).
+- `web/` – static German search UI served by nginx, proxies the API.
+- `chat/` – Flenski backend: spawns the MCP server per request, exposes
+  `search` to the Mistral chat model (agentic RAG, ≤4 tool rounds).
+- `mcp/` – MCP server (`search`, `health`), stdio via `docker compose run`,
+  streamable HTTP via the `mcp-http` service.
+- `specs/hybrid-collection/` – spec and task tracking (spec-driven workflow).
+- `manage.py` – interactive management menu.
+
+## Running everything
+
+Docker Compose is the only supported runtime; there is no local venv flow.
+`.env` (gitignored, see `.env.example`) holds **only** `MISTRAL_API_KEY` —
+every other setting is versioned in `docker-compose.yml` /
+`docker-compose.prod.yml`. Never commit `.env` or real keys.
+
+Common commands (all via `make`):
+
+```bash
+make up           # build + start Qdrant, API, web, chat
+make scrape       # scrape into data/documents.json (ARGS="--start 2026-01-01 --end 2026-01-31")
+make collection    # (re)create Qdrant collection — DELETES existing data
+make ingest       # index documents (ARGS="--dry-run" / "--rebuild")
+make summary      # ingest summary from local data files
+make stats        # JSON from the API /stats
+make mcp-test     # exercise the MCP server
+make down         # stop everything (data kept)
+```
+
+Typical refresh cycle: `make scrape && make ingest`.
+
+## Conventions and gotchas
+
+- **Deploy on push**: pushing to `main` triggers `.github/workflows/deploy.yml`,
+  which resets `/opt/flenski` on the production server to `origin/main` and runs
+  `make PROD=1 up`. Never push to `main` casually; never commit settings that
+  should be prod-only — they go live on the next deploy.
+- `docker-compose.prod.yml` (applied with `PROD=1`) binds all ports to
+  `127.0.0.1` behind the host nginx and sets `API_ROOT_PATH=/api`. Production
+  must stay loopback-only; the deploy fails if a container listens publicly.
+- `make collection` and `make purge` are destructive (delete vectors / data).
+- Qdrant payload indexes and the collection schema derive from
+  `data/documents.schema.json` — change the scraper export format there first,
+  then `create_collection.py`, then ingest.
+- Search behavior to preserve when editing ingest/search: chunks ~1000 chars /
+  150 overlap (word-boundary aligned, German PDF hyphenation joined), RRF fusion
+  of dense + sparse vectors, nested `found_in` filters, recency boost
+  `1 + boost * 2^(-age_days/90)`.
+- The chat backend resolves relative German time expressions using today's
+  date (Europe/Berlin) injected into the system prompt — keep that.
+- There is no test suite; verify changes by running the relevant service and
+  exercising it (`make mcp-test`, `make stats`, the search UI, or `curl` the
+  API endpoints). `make logs-api` / `logs-qdrant` help debugging.
+- Keep the README's Make-target table and service overview in sync when you
+  change the Makefile or compose services — the README is the main docs.

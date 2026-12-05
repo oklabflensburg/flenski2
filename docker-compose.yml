@@ -73,7 +73,7 @@ services:
   scraper:
     build: .
     profiles: ["scrape"]          # only started via `docker compose run scraper`
-    depends_on: [qdrant]
+    depends_on: [qdrant, api]     # api: the ingest reports its token usage to /stats/track
     volumes:
       - .:/app                    # script and JSON output in the project directory
     environment:
@@ -86,6 +86,7 @@ services:
       BM25_LANGUAGE: ${BM25_LANGUAGE:-german}
       CHUNK_SIZE: ${CHUNK_SIZE:-1000}
       CHUNK_OVERLAP: ${CHUNK_OVERLAP:-150}
+      API_URL: ${API_INTERNAL_URL:-http://api:8000}
 
 volumes:
   qdrant_data:

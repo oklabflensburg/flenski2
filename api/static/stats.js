@@ -146,6 +146,7 @@ function renderRequests(requests) {
   };
   for (const req of recent) {
     const isChat = req.kind === "chat";
+    const isSearch = req.kind === "search";
     const ok = req.status !== null && req.status !== undefined && req.status < 400;
     const results = req.results === null || req.results === undefined
       ? "–"
@@ -156,12 +157,14 @@ function renderRequests(requests) {
       tokensTd.title = `Eingabe: ${nf.format(req.tokens_prompt || 0)}` +
         ` · Ausgabe: ${nf.format(req.tokens_completion || 0)}`;
     }
+    const typeChip = isChat ? ["Chat", "chat"]
+      : isSearch ? ["Suche", "search"] : ["Ingest", "ingest"];
     const row = document.createElement("tr");
     row.append(
       td(fmtDateTime(req.ts)),
-      chipTd(isChat ? "Chat" : "Suche", isChat ? "chat" : "search"),
-      td(isChat ? "Chat" : (req.client === "web" ? "Web-UI" : "MCP")),
-      td(isChat ? "–" : `${req.query || "–"}${req.mode ? ` (${req.mode})` : ""}`),
+      chipTd(typeChip[0], typeChip[1]),
+      td(isChat ? "Chat" : isSearch ? (req.client === "web" ? "Web-UI" : "MCP") : "Ingest"),
+      td(isSearch ? `${req.query || "–"}${req.mode ? ` (${req.mode})` : ""}` : (req.query || "–")),
       td(results, "num"),
       tokensTd,
       td(fmtDuration(req.duration_ms), "num"),
@@ -203,6 +206,12 @@ function render(data) {
   setText("stat-pdfs", fmtNum(pipeline.pdfs_cached));
   setText("stat-pending", fmtNum(pipeline.pending));
   setText("stat-notext", fmtNum(pipeline.no_text));
+
+  const ingest = (data.requests || {}).ingest || {};
+  setText("stat-ingest-tokens", fmtNum(ingest.tokens_total));
+  setText("stat-ingest-meta", ingest.total
+    ? `Mistral-Embeddings · ${fmtNum(ingest.total)} Ingest-Lauf/Läufe`
+    : "Mistral-Embeddings (noch kein Lauf erfasst)");
 
   renderRequests(data.requests || {});
   renderDistTable("dist-types", index.by_type);

@@ -72,10 +72,12 @@ indexed and over which meeting dates, the state of the ingest pipeline
 (scraped, cached, still pending), and the tracked requests: every search
 (web UI and MCP) and every Flenski chat turn with duration, status and
 Mistral token usage (prompt/completion tokens for chat turns, embedding
-tokens for searches). The request log lives in `data/stats.db` (SQLite,
-entries are pruned after 90 days); chat questions themselves are never
-stored. In production the dashboard is reachable at
-`https://flenski.hendrikgoebel.de/stats/` (JSON there: `/api/stats`).
+tokens for searches). Ingest runs report their embedding token usage as
+well (shown in the pipeline section and in the request log). The request
+log lives in `data/stats.db` (SQLite, entries are pruned after 90 days);
+chat questions themselves are never stored. In production the dashboard
+is reachable at `https://flenski.hendrikgoebel.de/stats/`
+(JSON there: `/api/stats`).
 
 ## Make targets
 
@@ -226,17 +228,25 @@ location `/search` splits by method — GET/HEAD redirect to the page at
 `/search/`, everything else is passed to the web container, which proxies
 it to the api service.
 
-The Qdrant dashboard is exposed at `/qdrant/dashboard` behind HTTP basic
-auth (`/etc/nginx/.htpasswd_qdrant` on the server). Important: the dashboard
-SPA calls the Qdrant REST API (`/collections`, `/readyz`, `/cluster/...`)
-at the domain root — it does NOT respect the `/qdrant` prefix — so nginx
-routes those REST paths to Qdrant as well (basic auth, same password file).
+The whole site (chat, search UI, API, MCP, stats, Qdrant) is behind HTTP
+basic auth, declared once at server level in the nginx config. The
+credentials live in `/etc/nginx/.htpasswd_flenski` on the server (created
+with `sudo htpasswd -c /etc/nginx/.htpasswd_flenski <user>`; one user for
+everything). Browsers ask once and then send the credentials with every
+request; API and MCP clients must send an `Authorization` header.
+
+The Qdrant dashboard is exposed at `/qdrant/dashboard`. Important: the
+dashboard SPA calls the Qdrant REST API (`/collections`, `/readyz`,
+`/cluster/...`) at the domain root — it does NOT respect the `/qdrant`
+prefix — so nginx routes those REST paths to Qdrant as well.
 The full, versioned nginx server block lives in `deploy/nginx-flenski.conf`.
 
 ### URLs and endpoints in production
 
 Everything public is served over HTTPS at `https://flenski.hendrikgoebel.de`
-(plain HTTP redirects to HTTPS):
+(plain HTTP redirects to HTTPS). **All of the URLs below require HTTP basic
+auth** — non-browser clients (curl, MCP clients) must send an
+`Authorization` header:
 
 | URL | What it is | Method |
 |-----|------------|--------|
@@ -250,7 +260,7 @@ Everything public is served over HTTPS at `https://flenski.hendrikgoebel.de`
 | `/api/docs` | Search API Swagger UI | GET |
 | `/api/openapi.json` | Search API OpenAPI schema | GET |
 | `/mcp` | MCP server, streamable HTTP (for MCP clients, not a browser page) | POST |
-| `/qdrant/dashboard` | Qdrant dashboard (basic auth) | GET |
+| `/qdrant/dashboard` | Qdrant dashboard | GET |
 
 The `/api` prefix is stripped by nginx before the request reaches the API
 container; `API_ROOT_PATH=/api` (set in `docker-compose.prod.yml`) makes the generated

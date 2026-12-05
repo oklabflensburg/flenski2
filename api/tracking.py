@@ -3,12 +3,14 @@
 Persistent request log for the statistics dashboard (GET /stats).
 
 Every search request handled by this API (recorded by the middleware in
-app.py) and every chat turn reported by the Flenski chat service
-(POST /stats/track) is appended to a small SQLite database in DATA_DIR,
-so the counters survive container restarts. Chat questions themselves are
-never stored - only that a chat turn happened, how long it took and how
-many Mistral tokens it used (prompt/completion). For searches, the
-embedding token count of the query is recorded.
+app.py) and every request reported by another service via POST /stats/track
+(chat turns from the Flenski chat service, ingest runs from the ingest
+pipeline) is appended to a small SQLite database in DATA_DIR, so the
+counters survive container restarts. Chat questions themselves are never
+stored - only that a chat turn happened, how long it took and how many
+Mistral tokens it used (prompt/completion). For searches, the embedding
+token count of the query is recorded; for ingest runs, the embedding
+tokens of all processed chunks.
 
 Entries older than RETENTION_DAYS are pruned automatically.
 """
@@ -48,6 +50,7 @@ _EMPTY_BLOCK = {"total": 0, "last_24h": 0, "avg_ms": None, "errors": 0,
 EMPTY_STATS: dict = {
     "search": dict(_EMPTY_BLOCK),
     "chat": dict(_EMPTY_BLOCK),
+    "ingest": dict(_EMPTY_BLOCK),
     "per_day": [],
     "recent": [],
 }
@@ -162,6 +165,7 @@ def request_stats(db_path: str) -> dict:
     return {
         "search": _kind_block(totals, recent_counts, "search"),
         "chat": _kind_block(totals, recent_counts, "chat"),
+        "ingest": _kind_block(totals, recent_counts, "ingest"),
         "per_day": per_day,
         "recent": recent,
     }

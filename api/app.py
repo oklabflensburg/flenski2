@@ -357,6 +357,18 @@ def health(response: Response) -> dict:
 
 
 @app.middleware("http")
+async def revalidate_dashboard(request: Request, call_next):
+    """The dashboard, its assets and the JSON endpoint send no validator
+    headers by default, so browsers heuristically cache them and show
+    stale statistics. Force revalidation on every load."""
+    response = await call_next(request)
+    path = request.url.path.rstrip("/")
+    if request.method in ("GET", "HEAD") and path in ("", "/stats", "/style.css", "/stats.js"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
+@app.middleware("http")
 async def track_search_requests(request: Request, call_next):
     """Log every POST /search for the statistics dashboard: query, mode,
     hit count (stashed on request.state by the endpoint), duration and
@@ -494,28 +506,30 @@ def search(search_request: SearchRequest, http_request: Request) -> dict:
 
 
 class TrackItem(BaseModel):
-    """Report of a request handled by another service (Flenski chat).
-    The chat question itself is not transmitted - only that a chat turn
-    happened, its duration, how many tool searches it triggered and the
-    Mistral token usage it caused."""
-    kind: str = Field(pattern="^chat$", description="Request type: 'chat'")
-    status: int = Field(default=200, description="HTTP status of the chat turn")
-    duration_ms: int | None = Field(default=None, ge=0, description="Duration of the chat turn in milliseconds")
-    results: int | None = Field(default=None, ge=0, description="Number of tool searches the turn performed")
-    tokens_prompt: int | None = Field(default=None, ge=0, description="Mistral prompt tokens used by the turn")
-    tokens_completion: int | None = Field(default=None, ge=0, description="Mistral completion tokens used by the turn")
+    """Report of a request handled by another service (Flenski chat,
+    ingest pipeline). Chat questions themselves are not transmitted -
+    only that a chat turn happened, its duration, how many tool searches
+    it triggered and the Mistral token usage it caused."""
+    kind: str = Field(pattern="^(chat|ingest)$", description="Request type: 'chat' or 'ingest'")
+    status: int = Field(default=200, description="HTTP status of the chat turn / ingest run")
+    duration_ms: int | None = Field(default=None, ge=0, description="Duration in milliseconds")
+    results: int | None = Field(default=None, ge=0, description="Chat: number of tool searches. Ingest: number of processed documents")
+    query: str | None = Field(default=None, max_length=200, description="Short description (ingest run summary)")
+    tokens_prompt: int | None = Field(default=None, ge=0, description="Mistral prompt tokens used")
+    tokens_completion: int | None = Field(default=None, ge=0, description="Mistral completion tokens used")
 
 
 @app.post("/stats/track", tags=["system"])
 def stats_track(item: TrackItem) -> dict:
     """Record a request of another service in the request log
-    (used by the Flenski chat service to report chat turns)."""
+    (used by the Flenski chat service and the ingest pipeline)."""
     tracking.record(
         STATS_DB_PATH,
         kind=item.kind,
-        client="chat",
+        client=item.kind,
         status=item.status,
         duration_ms=item.duration_ms,
+        query=item.query,
         results=item.results,
         tokens_prompt=item.tokens_prompt,
         tokens_completion=item.tokens_completion,
@@ -528,8 +542,9 @@ def stats() -> dict:
     """
     Statistics for the dashboard: indexed documents and their time
     period, ingest pipeline status, a live Qdrant point count and the
-    tracked search and chat requests (totals, token usage, per-day counts
-    of the last 14 days, and the most recent requests).
+    tracked requests - searches, chat turns and ingest runs - with
+    totals, token usage, per-day counts of the last 14 days, and the
+    most recent requests.
     """
     data = index_stats()
     qdrant = qdrant_health()

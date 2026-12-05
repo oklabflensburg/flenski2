@@ -1,0 +1,4 @@
+# Disallow all crawlers and indexers everywhere (chat UI, search UI, API,
+# dashboard). Applies to every path served under this origin.
+User-agent: *
+Disallow: /

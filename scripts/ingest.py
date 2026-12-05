@@ -15,6 +15,10 @@ Incremental: data/ingest_state.json tracks ingested URLs. Documents
 already in the state file are skipped. Points of documents that are no
 longer present in documents.json are deleted.
 
+At the end of a run, its token usage (Mistral embeddings) is reported to
+the statistics endpoint of the API (POST /stats/track), so the ingest
+shows up in the statistics dashboard.
+
 Usage (container):
   docker compose run --rm scraper scripts/ingest.py [--dry-run] [--rebuild]
 
@@ -129,8 +133,11 @@ def chunk_text(text: str, size: int, overlap: int) -> list[str]:
     return chunks
 
 
-def dense_embed(client: Mistral, model: str, texts: list[str]) -> list[list[float]]:
-    """Embed texts with the Mistral API (batched, retry on rate limit)."""
+def dense_embed(client: Mistral, model: str, texts: list[str],
+                usage: dict[str, int] | None = None) -> list[list[float]]:
+    """Embed texts with the Mistral API (batched, retry on rate limit).
+    When `usage` is given, the prompt token counts of the responses are
+    accumulated into it (for the statistics report)."""
     embeddings: list[list[float]] = []
     for start in range(0, len(texts), DENSE_BATCH_SIZE):
         batch = texts[start:start + DENSE_BATCH_SIZE]
@@ -144,8 +151,43 @@ def dense_embed(client: Mistral, model: str, texts: list[str]) -> list[list[floa
                 wait = 2 ** attempt
                 print(f"    Rate limit/error, retry in {wait}s: {err}", file=sys.stderr)
                 time.sleep(wait)
+        if usage is not None:
+            tokens = getattr(response, "usage", None)
+            if tokens is not None:
+                usage["prompt"] += getattr(tokens, "prompt_tokens", 0) or 0
         embeddings.extend(item.embedding for item in response.data)
     return embeddings
+
+
+def report_ingest_stats(processed: int, failed: int, chunks: int,
+                        tokens_prompt: int, duration_ms: int, rebuild: bool) -> None:
+    """Report the finished run to the statistics endpoint of the API
+    (best effort: a failure here never fails the ingest)."""
+    api_url = os.environ.get("API_URL", "http://localhost:8000").rstrip("/")
+    description = f"{processed} Dokumente, {chunks} Chunks"
+    if failed:
+        description += f", {failed} Fehler"
+    if rebuild:
+        description += " (Rebuild)"
+    payload = {
+        "kind": "ingest",
+        "status": 200,
+        "duration_ms": duration_ms,
+        "results": processed,
+        "tokens_prompt": tokens_prompt,
+        "query": description,
+    }
+    req = urllib.request.Request(api_url + "/stats/track",
+                                 data=json.dumps(payload).encode(), method="POST",
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            resp.read()
+        print(f"Run reported to the statistics ({tokens_prompt} embedding tokens).",
+              file=sys.stderr)
+    except OSError as err:
+        print(f"Note: could not report the run to the statistics: {err}",
+              file=sys.stderr)
 
 
 def upsert_points(base_url: str, points: list[dict]) -> bool:
@@ -197,6 +239,8 @@ def save_json(path: str, data) -> None:
 # Main program
 # ---------------------------------------------------------------------------
 def main() -> None:
+    start = time.perf_counter()
+    usage = {"prompt": 0}   # Mistral embedding tokens, for the statistics
     parser = argparse.ArgumentParser(
         description="Ingest documents.json into the Qdrant hybrid collection")
     parser.add_argument("--documents", default=DOCUMENTS_PATH_DEFAULT,
@@ -304,7 +348,8 @@ def main() -> None:
 
         # 5. Dense vectors (Mistral API)
         try:
-            dense_embeddings = dense_embed(dense_client, mistral_model, chunks)
+            dense_embeddings = dense_embed(dense_client, mistral_model, chunks,
+                                            usage)
         except Exception as err:
             print(f"    Error: dense embedding failed: {err}", file=sys.stderr)
             failed += 1
@@ -346,6 +391,12 @@ def main() -> None:
     mode = " (dry run)" if args.dry_run else (" (rebuild)" if args.rebuild else "")
     print(f"\nDone{mode}: processed={processed} skipped={skipped} failed={failed} "
           f"chunks={total_chunks}", file=sys.stderr)
+
+    # Report the run (and its token usage) to the statistics dashboard
+    if not args.dry_run and (processed or usage["prompt"]):
+        report_ingest_stats(processed, failed, total_chunks, usage["prompt"],
+                             round((time.perf_counter() - start) * 1000),
+                             args.rebuild)
 
 
 def now_iso() -> str:

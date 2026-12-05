@@ -133,14 +133,134 @@ def health() -> str:
     return json.dumps(result, ensure_ascii=False)
 
 
+MANUAL_STYLE = """
+body { font-family: -apple-system, 'Segoe UI', Roboto, sans-serif; max-width: 720px;
+       margin: 2rem auto; padding: 0 1rem; line-height: 1.55; color: #1a1a2e; }
+h1 { font-size: 1.6rem; } h2 { font-size: 1.2rem; margin-top: 2rem; }
+code, pre { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
+pre { background: #f4f4f8; border-radius: 8px; padding: 0.9rem; overflow-x: auto;
+      font-size: 0.85rem; }
+.muted { color: #666; }
+"""
+
+
+def client_manual_html(endpoint_url: str) -> str:
+    """HTML setup manual shown for plain GET requests to the MCP endpoint."""
+    stdio_conf = {
+        "mcpServers": {
+            "ratsinfo-search": {
+                "command": "docker",
+                "args": ["compose", "run", "--rm", "-T", "mcp"],
+            }
+        }
+    }
+    http_conf = {
+        "mcpServers": {
+            "ratsinfo-search": {"url": endpoint_url}
+        }
+    }
+    curl = (
+        f'curl -X POST {endpoint_url} \\\n'
+        "  -H 'Content-Type: application/json' \\\n"
+        "  -H 'Accept: application/json, text/event-stream' \\\n"
+        '  -d \'{"jsonrpc":"2.0","id":1,"method":"initialize",'
+        '"params":{"protocolVersion":"2025-03-26","capabilities":{},'
+        '"clientInfo":{"name":"curl","version":"0"}}}\''
+    )
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Ratsinfo Search MCP Server</title>
+<style>{MANUAL_STYLE}</style></head>
+<body>
+<h1>Ratsinfo Search &mdash; MCP Server</h1>
+<p>Model Context Protocol server exposing search over the council meeting
+documents (Ratsinformationssystem) of the city of Flensburg.</p>
+
+<h2>Tools</h2>
+<ul>
+  <li><code>search</code> &ndash; hybrid/lexical/semantic search over the council
+      meeting documents, with filters (committee, document type, date range) and
+      a recency boost.</li>
+  <li><code>health</code> &ndash; status of the search API and the Qdrant instance.</li>
+</ul>
+
+<h2>Connect via streamable HTTP (this URL)</h2>
+<p>Point any MCP client that supports the streamable HTTP transport
+(spec 2025-03-26) at this endpoint:</p>
+<pre><code>{endpoint_url}</code></pre>
+<p>Client configuration (e.g. Claude Desktop, Cursor, VS Code &ndash; exact shape
+varies by client):</p>
+<pre><code>{json.dumps(http_conf, indent=2)}</code></pre>
+<p class="muted">MCP requests are POSTed to this URL; a browser GET shows this
+page.</p>
+
+<h2>Connect via stdio (docker)</h2>
+<p>Alternatively, let the client spawn the server as a subprocess. Run from the
+flenski2 project directory (or add
+<code>--project-directory /path/to/flenski2</code> to the args):</p>
+<pre><code>{json.dumps(stdio_conf, indent=2)}</code></pre>
+
+<h2>Verify with curl</h2>
+<pre><code>{curl}</code></pre>
+
+<h2>Environment variables</h2>
+<ul>
+  <li><code>API_URL</code> &ndash; search API used by the tools
+      (default <code>http://localhost:8000</code>).</li>
+  <li><code>MCP_TRANSPORT</code> &ndash; <code>stdio</code> (default) or
+      <code>streamable-http</code>.</li>
+  <li><code>MCP_HOST</code> / <code>MCP_PORT</code> &ndash; bind address for
+      streamable-http (default <code>0.0.0.0:8000</code>).</li>
+</ul>
+</body>
+</html>"""
+
+
+class ClientManualMiddleware:
+    """ASGI wrapper that answers plain browser GETs with the setup manual.
+
+    The streamable-HTTP protocol uses GET (Accept: text/event-stream) and
+    POST on the same path; those requests pass through unchanged. Any other
+    GET (browser, curl) receives the manual as HTML.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope.get("method") == "GET":
+            headers = {
+                key.decode("latin-1").lower(): value.decode("latin-1")
+                for key, value in scope.get("headers", [])
+            }
+            if "text/event-stream" not in headers.get("accept", ""):
+                path = scope.get("path", "")
+                if path == "/" or path.rstrip("/") == "/mcp":
+                    from starlette.responses import HTMLResponse
+
+                    scheme = headers.get("x-forwarded-proto", "http")
+                    host = (headers.get("x-forwarded-host")
+                            or headers.get("host", "localhost"))
+                    url = os.environ.get("MCP_PUBLIC_URL",
+                                         f"{scheme}://{host}/mcp")
+                    await HTMLResponse(
+                        client_manual_html(url))(scope, receive, send)
+                    return
+        await self.app(scope, receive, send)
+
+
 if __name__ == "__main__":
     # stdio transport (default): spawned by an MCP client as a subprocess.
     # "streamable-http": serves the tools over HTTP for remote clients
-    # (behind the host nginx, see deploy/).
+    # (behind the host nginx, see deploy/). A plain GET on the endpoint
+    # (e.g. opened in a browser) returns the client setup manual.
     transport = os.environ.get("MCP_TRANSPORT", "stdio")
     if transport == "streamable-http":
+        import uvicorn
+
         mcp.settings.host = os.environ.get("MCP_HOST", "0.0.0.0")
         mcp.settings.port = int(os.environ.get("MCP_PORT", "8000"))
-        mcp.run(transport="streamable-http")
+        app = ClientManualMiddleware(mcp.streamable_http_app())
+        uvicorn.run(app, host=mcp.settings.host, port=mcp.settings.port)
     else:
         mcp.run()

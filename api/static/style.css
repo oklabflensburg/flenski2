@@ -188,6 +188,7 @@ td.empty { color: var(--muted); text-align: center; padding: 1rem 0; }
 }
 .chip.search { color: var(--accent); background: var(--accent-soft); }
 .chip.chat { color: var(--chat); background: #e6f6ef; }
+.chip.ingest { color: #b45309; background: #fef3c7; }
 .chip.ok { color: var(--chat); background: #e6f6ef; }
 .chip.err { color: #c92a2a; background: #ffe3e3; }
 
