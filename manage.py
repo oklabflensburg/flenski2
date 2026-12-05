@@ -68,6 +68,14 @@ def confirm(prompt: str) -> bool:
     return input(f"{prompt} Type 'yes' to confirm: ").strip().lower() == "yes"
 
 
+def pause() -> None:
+    """Keep an action's output on screen until the user has read it."""
+    try:
+        input("\n(Press Enter to return to the menu) ")
+    except EOFError:
+        raise SystemExit from None
+
+
 # ---------------------------------------------------------------------------
 # Menu actions
 # ---------------------------------------------------------------------------
@@ -151,6 +159,17 @@ def action_search() -> None:
         print(f"  {snippet[:200]}…")
 
 
+def action_delete_collection() -> None:
+    print("\nDelete the Qdrant collection (destructive!)")
+    name = ask("  Collection name", os.environ.get("QDRANT_COLLECTION", "documents"))
+    if not name:
+        return
+    if confirm(f"  Delete collection '{name}' and ALL its vectors?"):
+        make("delete-collection", f"ARGS=--collection {name} --yes")
+    else:
+        print("  Cancelled.")
+
+
 def action_purge() -> None:
     print("\nWARNING: this removes the containers AND the Qdrant volume.")
     print("         ALL ingested vectors will be lost.")
@@ -174,12 +193,14 @@ MENU = """
  5) Follow logs
  6) Scrape documents (period prompt)
  7) Create Qdrant collection (from schema)
- 8) Ingest documents (all remaining, no time period)
- 9) Show ingest summary (documents downloaded and in Qdrant)
-10) Search documents (via API)
-11) Rebuild images
-12) Remove containers, keep data
-13) Remove containers AND data   (destructive!)
+ 8) Delete Qdrant collection   (destructive!)
+ 9) Ingest documents (all remaining, no time period)
+10) Show ingest summary (documents downloaded and in Qdrant)
+11) Search documents (via API)
+12) Show statistics (from the API)
+13) Rebuild images
+14) Remove containers, keep data
+15) Remove containers AND data   (destructive!)
  0) Exit
 """
 
@@ -191,12 +212,14 @@ ACTIONS = {
     "5": action_logs,
     "6": action_scrape,
     "7": lambda: make("collection"),
-    "8": action_ingest,
-    "9": lambda: make("summary"),
-    "10": action_search,
-    "11": lambda: make("build"),
-    "12": lambda: make("clean"),
-    "13": action_purge,
+    "8": action_delete_collection,
+    "9": action_ingest,
+    "10": lambda: make("summary"),
+    "11": action_search,
+    "12": lambda: make("stats"),
+    "13": lambda: make("build"),
+    "14": lambda: make("clean"),
+    "15": action_purge,
 }
 
 
@@ -215,6 +238,7 @@ def main() -> None:
             action()
         except KeyboardInterrupt:
             print("\n(cancelled)")
+        pause()
 
 
 if __name__ == "__main__":

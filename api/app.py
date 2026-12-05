@@ -6,6 +6,15 @@ Endpoints:
   GET  /health  - status of this API and of the Qdrant instance
   POST /search - hybrid search (dense + sparse, RRF fusion) over the
                  ingested council documents
+  GET  /stats   - statistics: indexed documents, ingest pipeline and
+                 tracked search/chat requests (JSON)
+  POST /stats/track - record a request of another service (used by the
+                 Flenski chat service to report chat turns)
+  GET  /        - statistics dashboard (static frontend in ./static)
+
+Every POST /search and every reported chat turn is logged in a small
+SQLite database (DATA_DIR/stats.db); GET /stats aggregates that log
+together with the ingest state and a live Qdrant point count.
 
 Run locally:
   uvicorn api.app:app --reload        # from the project directory
@@ -17,20 +26,35 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
+import sqlite3
+import time
 import urllib.error
 import urllib.request
+from collections import Counter
+from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from mistralai.client import Mistral
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
+from starlette.staticfiles import StaticFiles
+
+try:
+    import tracking  # inside the container (app.py lives at /app)
+except ImportError:  # locally: uvicorn api.app:app from the project root
+    import api.tracking as tracking
 
 QDRANT_URL = os.environ.get("QDRANT_URL", "http://localhost:6333")
 QDRANT_COLLECTION = os.environ.get("QDRANT_COLLECTION", "documents")
 MISTRAL_API_KEY = os.environ.get("MISTRAL_API_KEY", "")
 MISTRAL_EMBED_MODEL = os.environ.get("MISTRAL_EMBED_MODEL", "mistral-embed")
 BM25_LANGUAGE = os.environ.get("BM25_LANGUAGE", "german")
+# Directory with the scraper export and ingest state (mounted into the
+# container); also holds the SQLite request log for the statistics
+DATA_DIR = os.environ.get("DATA_DIR", "data")
+STATS_DB_PATH = os.path.join(DATA_DIR, "stats.db")
 # Behind a reverse proxy that serves the API under a path prefix
 # (e.g. https://flenski.hendrikgoebel.de/api) set API_ROOT_PATH=/api
 API_ROOT_PATH = os.environ.get("API_ROOT_PATH", "")
@@ -38,7 +62,7 @@ API_ROOT_PATH = os.environ.get("API_ROOT_PATH", "")
 app = FastAPI(
     title="Ratsinfo API",
     description="Control API for Qdrant (council meeting documents of the city of Flensburg)",
-    version="0.3.0",
+    version="0.4.0",
     root_path=API_ROOT_PATH,
 )
 
@@ -108,6 +132,120 @@ def qdrant_health() -> dict:
             "url": QDRANT_URL,
             "error": str(err),
         }
+
+
+def qdrant_points_count() -> int | None:
+    """Live point count of the collection, None when unreachable."""
+    try:
+        status, body = qdrant_request(
+            "GET", f"{QDRANT_URL}/collections/{QDRANT_COLLECTION}")
+        if status != 200:
+            return None
+        return body.get("result", {}).get("points_count")
+    except (urllib.error.URLError, json.JSONDecodeError):
+        return None
+
+
+# ---------------------------------------------------------------------------
+# Statistics: ingest/pipeline numbers from the data directory (cached by
+# file mtime - the scraper and the ingest update exactly those files)
+# ---------------------------------------------------------------------------
+
+_index_cache: dict | None = None
+_index_cache_key: tuple | None = None
+
+
+def load_json_file(path: str) -> Any:
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def file_mtime(path: str) -> float | None:
+    try:
+        return os.path.getmtime(path)
+    except OSError:
+        return None
+
+
+def index_stats() -> dict:
+    """Index and pipeline statistics from the scraper export
+    (documents.json) and the ingest state (ingest_state.json), joined by
+    document URL. Cached until one of the two files changes."""
+    global _index_cache, _index_cache_key
+    documents_path = os.path.join(DATA_DIR, "documents.json")
+    state_path = os.path.join(DATA_DIR, "ingest_state.json")
+    cache_key = (file_mtime(documents_path), file_mtime(state_path))
+    if _index_cache is not None and cache_key == _index_cache_key:
+        return _index_cache
+
+    export = load_json_file(documents_path) or {}
+    documents: list[dict] = export.get("documents", [])
+    state: dict = load_json_file(state_path) or {}
+
+    doc_by_url = {doc.get("url"): doc for doc in documents if doc.get("url")}
+    ingested_urls = {url for url, entry in state.items()
+                     if entry.get("note") != "no text"}
+    no_text = len(state) - len(ingested_urls)
+    chunks = sum(entry.get("chunks", 0) for entry in state.values())
+    pending = len(set(doc_by_url) - set(state))
+    timestamps = [entry.get("ingested_at") for entry in state.values()
+                  if entry.get("ingested_at")]
+    last_ingest = max(timestamps) if timestamps else None
+
+    by_month: Counter = Counter()
+    by_type: Counter = Counter()
+    by_committee: Counter = Counter()
+    meetings: set[str] = set()
+    dates: list[str] = []
+    for url in ingested_urls:
+        doc = doc_by_url.get(url)
+        if not doc:
+            continue
+        if doc.get("type"):
+            by_type[doc["type"]] += 1
+        found_in = doc.get("found_in") or []
+        doc_dates = [ctx.get("meeting_date") for ctx in found_in
+                     if ctx.get("meeting_date")]
+        if doc_dates:
+            first = min(doc_dates)
+            dates.append(first)
+            by_month[first[:7]] += 1
+        for ctx in found_in:
+            if ctx.get("committee"):
+                by_committee[ctx["committee"]] += 1
+            if ctx.get("meeting_title"):
+                meetings.add(ctx["meeting_title"])
+
+    pdf_cache_dir = os.path.join(DATA_DIR, "pdf_cache")
+    pdfs_cached = len(os.listdir(pdf_cache_dir)) if os.path.isdir(pdf_cache_dir) else 0
+
+    result = {
+        "index": {
+            "documents": len(ingested_urls),
+            "chunks": chunks,
+            "meetings": len(meetings),
+            "period": ({"from": min(dates), "to": max(dates)} if dates else None),
+            "last_ingest": last_ingest,
+            "by_month": [{"month": month, "documents": count}
+                         for month, count in sorted(by_month.items())],
+            "by_type": dict(by_type.most_common()),
+            "by_committee": dict(by_committee.most_common()),
+        },
+        "pipeline": {
+            "scraped_at": export.get("scraped_at"),
+            "scrape_period": export.get("period"),
+            "meetings_scraped": export.get("meeting_count"),
+            "documents_scraped": export.get("document_count") or len(documents),
+            "pdfs_cached": pdfs_cached,
+            "pending": pending,
+            "no_text": no_text,
+        },
+    }
+    _index_cache, _index_cache_key = result, cache_key
+    return result
 
 
 class SearchFilters(BaseModel):
@@ -218,8 +356,37 @@ def health(response: Response) -> dict:
     return body
 
 
+@app.middleware("http")
+async def track_search_requests(request: Request, call_next):
+    """Log every POST /search for the statistics dashboard: query, mode,
+    hit count (stashed on request.state by the endpoint), duration and
+    HTTP status. Tracking must never break the search itself."""
+    start = time.perf_counter()
+    response = await call_next(request)
+    if request.method == "POST" and request.url.path.rstrip("/") == "/search":
+        user_agent = (request.headers.get("user-agent") or "").lower()
+        # The web frontend calls from the browser, the MCP server (used by
+        # the Flenski chat) from Python
+        client = "web" if "mozilla" in user_agent else "mcp"
+        try:
+            await run_in_threadpool(
+                tracking.record, STATS_DB_PATH,
+                kind="search",
+                client=client,
+                status=response.status_code,
+                duration_ms=round((time.perf_counter() - start) * 1000),
+                query=getattr(request.state, "stat_query", None),
+                mode=getattr(request.state, "stat_mode", None),
+                results=getattr(request.state, "stat_results", None),
+                tokens_prompt=getattr(request.state, "stat_tokens", None),
+            )
+        except Exception:  # noqa: BLE001 - statistics are best effort
+            pass
+    return response
+
+
 @app.post("/search", tags=["search"])
-def search(request: SearchRequest) -> dict:
+def search(search_request: SearchRequest, http_request: Request) -> dict:
     """
     Search over the ingested council documents.
 
@@ -229,35 +396,41 @@ def search(request: SearchRequest) -> dict:
 
     Returns 404 when the collection is missing, 502 on upstream errors.
     """
+    # Metadata for the request log (read by the tracking middleware)
+    http_request.state.stat_query = search_request.query
+    http_request.state.stat_mode = search_request.mode
     base = f"{QDRANT_URL}/collections/{QDRANT_COLLECTION}"
-    qdrant_filter = build_qdrant_filter(request.filters)
+    qdrant_filter = build_qdrant_filter(search_request.filters)
     # With an active recency boost, fetch more candidates and re-rank in the API
-    boosted = request.recency_boost > 0
-    fetch_limit = min(request.limit * 5, 200) if boosted else request.limit
+    boosted = search_request.recency_boost > 0
+    fetch_limit = min(search_request.limit * 5, 200) if boosted else search_request.limit
     prefetch_limit = max(fetch_limit * 4, 20)
 
     # Sparse query vector (BM25 term frequencies, IDF comes from Qdrant)
     # - needed for 'hybrid' and 'lexical'
     sparse_vector = None
-    if request.mode in ("hybrid", "lexical"):
+    if search_request.mode in ("hybrid", "lexical"):
         try:
-            sparse = next(get_bm25_model().query_embed(request.query))
+            sparse = next(get_bm25_model().query_embed(search_request.query))
             sparse_vector = {"indices": sparse.indices.tolist(), "values": sparse.values.tolist()}
         except Exception as err:
             raise HTTPException(status_code=502, detail=f"BM25 embedding error: {err}") from err
 
     # Dense query vector (Mistral) - needed for 'hybrid' and 'semantic'
     dense_vector = None
-    if request.mode in ("hybrid", "semantic"):
+    if search_request.mode in ("hybrid", "semantic"):
         try:
             response = get_mistral_client().embeddings.create(
-                model=MISTRAL_EMBED_MODEL, inputs=[request.query])
+                model=MISTRAL_EMBED_MODEL, inputs=[search_request.query])
             dense_vector = response.data[0].embedding
+            # Token usage of the query embedding, for the request log
+            http_request.state.stat_tokens = getattr(
+                getattr(response, "usage", None), "prompt_tokens", None)
         except Exception as err:
             raise HTTPException(status_code=502, detail=f"Mistral embedding error: {err}") from err
 
     # Build the query for the selected mode
-    if request.mode == "hybrid":
+    if search_request.mode == "hybrid":
         query_body: dict = {
             "prefetch": [
                 {"query": dense_vector, "using": "default", "limit": prefetch_limit,
@@ -267,7 +440,7 @@ def search(request: SearchRequest) -> dict:
             ],
             "query": {"fusion": "rrf"},
         }
-    elif request.mode == "lexical":
+    elif search_request.mode == "lexical":
         query_body = {"query": sparse_vector, "using": "sparse"}
     else:  # semantic
         query_body = {"query": dense_vector, "using": "default"}
@@ -304,16 +477,74 @@ def search(request: SearchRequest) -> dict:
 
     # Recency boost: re-rank the candidates by boosted score, then cut to limit
     if boosted:
-        apply_recency_boost(hits, request.recency_boost, dt.date.today())
+        apply_recency_boost(hits, search_request.recency_boost, dt.date.today())
         hits.sort(key=lambda hit: hit["score"], reverse=True)
-        hits = hits[:request.limit]
+        hits = hits[:search_request.limit]
 
+    http_request.state.stat_results = len(hits)
     return {
-        "query": request.query,
-        "mode": request.mode,
-        "limit": request.limit,
-        "recency_boost": request.recency_boost,
-        "filters": request.filters.model_dump(exclude_none=True) or None,
+        "query": search_request.query,
+        "mode": search_request.mode,
+        "limit": search_request.limit,
+        "recency_boost": search_request.recency_boost,
+        "filters": search_request.filters.model_dump(exclude_none=True) or None,
         "count": len(hits),
         "results": hits,
     }
+
+
+class TrackItem(BaseModel):
+    """Report of a request handled by another service (Flenski chat).
+    The chat question itself is not transmitted - only that a chat turn
+    happened, its duration, how many tool searches it triggered and the
+    Mistral token usage it caused."""
+    kind: str = Field(pattern="^chat$", description="Request type: 'chat'")
+    status: int = Field(default=200, description="HTTP status of the chat turn")
+    duration_ms: int | None = Field(default=None, ge=0, description="Duration of the chat turn in milliseconds")
+    results: int | None = Field(default=None, ge=0, description="Number of tool searches the turn performed")
+    tokens_prompt: int | None = Field(default=None, ge=0, description="Mistral prompt tokens used by the turn")
+    tokens_completion: int | None = Field(default=None, ge=0, description="Mistral completion tokens used by the turn")
+
+
+@app.post("/stats/track", tags=["system"])
+def stats_track(item: TrackItem) -> dict:
+    """Record a request of another service in the request log
+    (used by the Flenski chat service to report chat turns)."""
+    tracking.record(
+        STATS_DB_PATH,
+        kind=item.kind,
+        client="chat",
+        status=item.status,
+        duration_ms=item.duration_ms,
+        results=item.results,
+        tokens_prompt=item.tokens_prompt,
+        tokens_completion=item.tokens_completion,
+    )
+    return {"status": "recorded"}
+
+
+@app.get("/stats", tags=["system"])
+def stats() -> dict:
+    """
+    Statistics for the dashboard: indexed documents and their time
+    period, ingest pipeline status, a live Qdrant point count and the
+    tracked search and chat requests (totals, token usage, per-day counts
+    of the last 14 days, and the most recent requests).
+    """
+    data = index_stats()
+    qdrant = qdrant_health()
+    data["index"]["qdrant"] = {
+        **qdrant,
+        "points_count": qdrant_points_count(),
+    }
+    try:
+        data["requests"] = tracking.request_stats(STATS_DB_PATH)
+    except (sqlite3.Error, OSError):
+        data["requests"] = tracking.EMPTY_STATS
+    data["generated_at"] = tracking.now_utc()
+    return data
+
+
+# Statistics dashboard (must be mounted after the API routes)
+app.mount("/", StaticFiles(directory=Path(__file__).resolve().parent / "static",
+                            html=True), name="static")

@@ -1,0 +1,230 @@
+/* Ratsinfo Flensburg – Statistik-Dashboard.
+   Lädt GET /stats und rendert Index-, Pipeline- und Anfrage-Statistiken. */
+
+"use strict";
+
+const REFRESH_MS = 15000;
+
+const $ = (id) => document.getElementById(id);
+const nf = new Intl.NumberFormat("de-DE");
+
+function fmtNum(value) {
+  return value === null || value === undefined ? "–" : nf.format(value);
+}
+
+function fmtDuration(ms) {
+  if (ms === null || ms === undefined) return "–";
+  return ms < 1000 ? `${nf.format(ms)} ms` : `${nf.format(Math.round(ms / 100) / 10)} s`;
+}
+
+function fmtDateTime(iso) {
+  if (!iso) return "–";
+  const date = new Date(iso);
+  return isNaN(date) ? "–" : date.toLocaleString("de-DE", {
+    dateStyle: "short", timeStyle: "medium",
+  });
+}
+
+function fmtDate(iso) {
+  if (!iso) return "–";
+  const date = new Date(iso);
+  return isNaN(date) ? "–" : date.toLocaleDateString("de-DE", {
+    day: "2-digit", month: "2-digit", year: "numeric",
+  });
+}
+
+function fmtMonth(month) { // "2026-03" -> "Mär 2026"
+  const date = new Date(`${month}-01T00:00:00`);
+  return isNaN(date) ? month : date.toLocaleDateString("de-DE", {
+    month: "short", year: "2-digit",
+  });
+}
+
+function setText(id, text) {
+  const el = $(id);
+  if (el) el.textContent = text;
+}
+
+/* --- Bar chart: columns with one bar (searches) or two bars per day --- */
+function renderChart(id, columns, { twoBars = false } = {}) {
+  const chart = $(id);
+  chart.textContent = "";
+  if (!columns.length) {
+    chart.innerHTML = '<div class="col"><div class="tick">Keine Daten</div></div>';
+    return;
+  }
+  const max = Math.max(...columns.map((c) =>
+    twoBars ? Math.max(c.values[0], c.values[1] || 0) : c.value), 1);
+  for (const col of columns) {
+    const colEl = document.createElement("div");
+    colEl.className = "col";
+    const bars = document.createElement("div");
+    bars.className = "bars";
+    const mkBar = (value, extraClass) => {
+      const bar = document.createElement("div");
+      bar.className = `bar${extraClass ? " " + extraClass : ""}`;
+      bar.style.height = `${Math.round((value / max) * 100)}%`;
+      bar.title = `${col.title}: ${nf.format(value)}`;
+      return bar;
+    };
+    if (twoBars) {
+      bars.append(mkBar(col.values[0]), mkBar(col.values[1] || 0, "chat"));
+    } else {
+      bars.append(mkBar(col.value));
+    }
+    const tick = document.createElement("div");
+    tick.className = "tick";
+    tick.textContent = col.label;
+    colEl.append(bars, tick);
+    chart.append(colEl);
+  }
+}
+
+function renderDistTable(id, counts) {
+  const tbody = $(id).querySelector("tbody");
+  tbody.textContent = "";
+  const entries = Object.entries(counts || {});
+  if (!entries.length) {
+    tbody.innerHTML = '<tr><td class="empty">Keine Daten</td></tr>';
+    return;
+  }
+  for (const [name, count] of entries) {
+    const row = document.createElement("tr");
+    const nameTd = document.createElement("td");
+    nameTd.textContent = name;
+    const countTd = document.createElement("td");
+    countTd.className = "num";
+    countTd.textContent = nf.format(count);
+    row.append(nameTd, countTd);
+    tbody.append(row);
+  }
+}
+
+function renderRequests(requests) {
+  const search = requests.search || {};
+  const chat = requests.chat || {};
+
+  setText("stat-search-total", fmtNum(search.total));
+  setText("stat-search-meta", `letzte 24 h: ${fmtNum(search.last_24h)}` +
+    ` · Ø ${fmtDuration(search.avg_ms)} · Fehler: ${fmtNum(search.errors)}` +
+    ` · Tokens: ${fmtNum(search.tokens_total)}`);
+  setText("stat-chat-total", fmtNum(chat.total));
+  setText("stat-chat-meta", `letzte 24 h: ${fmtNum(chat.last_24h)}` +
+    ` · Ø ${fmtDuration(chat.avg_ms)} · Fehler: ${fmtNum(chat.errors)}` +
+    ` · Tokens: ${fmtNum(chat.tokens_total)}`);
+
+  renderChart("chart-days", (requests.per_day || []).map((day) => ({
+    label: new Date(`${day.day}T00:00:00`).toLocaleDateString("de-DE", {
+      day: "2-digit", month: "2-digit",
+    }),
+    title: new Date(`${day.day}T00:00:00`).toLocaleDateString("de-DE", {
+      weekday: "short", day: "2-digit", month: "2-digit", year: "numeric",
+    }),
+    values: [day.search, day.chat],
+  })), { twoBars: true });
+
+  const tbody = $("recent-rows");
+  tbody.textContent = "";
+  const recent = requests.recent || [];
+  if (!recent.length) {
+    tbody.innerHTML = '<tr><td colspan="8" class="empty">Noch keine Anfragen erfasst.</td></tr>';
+    return;
+  }
+  const td = (value, className) => {
+    const el = document.createElement("td");
+    el.textContent = value;
+    if (className) el.className = className;
+    return el;
+  };
+  const chipTd = (text, cls) => {
+    const el = document.createElement("td");
+    const chip = document.createElement("span");
+    chip.className = `chip ${cls}`;
+    chip.textContent = text;
+    el.append(chip);
+    return el;
+  };
+  for (const req of recent) {
+    const isChat = req.kind === "chat";
+    const ok = req.status !== null && req.status !== undefined && req.status < 400;
+    const results = req.results === null || req.results === undefined
+      ? "–"
+      : (isChat ? `${nf.format(req.results)} Suchen` : nf.format(req.results));
+    const tokens = (req.tokens_prompt || 0) + (req.tokens_completion || 0);
+    const tokensTd = td(tokens ? nf.format(tokens) : "–", "num");
+    if (tokens) {
+      tokensTd.title = `Eingabe: ${nf.format(req.tokens_prompt || 0)}` +
+        ` · Ausgabe: ${nf.format(req.tokens_completion || 0)}`;
+    }
+    const row = document.createElement("tr");
+    row.append(
+      td(fmtDateTime(req.ts)),
+      chipTd(isChat ? "Chat" : "Suche", isChat ? "chat" : "search"),
+      td(isChat ? "Chat" : (req.client === "web" ? "Web-UI" : "MCP")),
+      td(isChat ? "–" : `${req.query || "–"}${req.mode ? ` (${req.mode})` : ""}`),
+      td(results, "num"),
+      tokensTd,
+      td(fmtDuration(req.duration_ms), "num"),
+      chipTd(String(req.status ?? "–"), ok ? "ok" : "err"),
+    );
+    tbody.append(row);
+  }
+}
+
+function render(data) {
+  const index = data.index || {};
+  const pipeline = data.pipeline || {};
+  const qdrant = index.qdrant || {};
+
+  setText("stat-documents", fmtNum(index.documents));
+  setText("stat-meetings", index.meetings
+    ? `aus ${nf.format(index.meetings)} Sitzungen` : "");
+  setText("stat-chunks", fmtNum(index.chunks));
+  setText("stat-points", qdrant.status === "up"
+    ? `Qdrant: ${fmtNum(qdrant.points_count)} Punkte live`
+    : `Qdrant nicht erreichbar${qdrant.error ? ` (${qdrant.error})` : ""}`);
+  setText("stat-period", index.period
+    ? `${fmtDate(index.period.from)} – ${fmtDate(index.period.to)}` : "–");
+  setText("stat-last-ingest", fmtDateTime(index.last_ingest));
+
+  renderChart("chart-months", (index.by_month || []).map((entry) => ({
+    label: fmtMonth(entry.month),
+    title: fmtMonth(entry.month),
+    value: entry.documents,
+  })));
+
+  setText("stat-scraped", fmtNum(pipeline.documents_scraped));
+  setText("stat-scrape-meta", pipeline.scraped_at
+    ? `Stand: ${fmtDateTime(pipeline.scraped_at)}` +
+      (pipeline.scrape_period
+        ? ` · Zeitraum: ${fmtDate(pipeline.scrape_period.start)} – ${fmtDate(pipeline.scrape_period.end)}`
+        : "")
+    : "");
+  setText("stat-pdfs", fmtNum(pipeline.pdfs_cached));
+  setText("stat-pending", fmtNum(pipeline.pending));
+  setText("stat-notext", fmtNum(pipeline.no_text));
+
+  renderRequests(data.requests || {});
+  renderDistTable("dist-types", index.by_type);
+  renderDistTable("dist-committees", index.by_committee);
+
+  setText("generated", `Stand: ${fmtDateTime(data.generated_at)}`);
+  $("connection").textContent = "";
+  $("connection").classList.remove("error");
+}
+
+async function refresh() {
+  try {
+    const response = await fetch("stats", { headers: { "Accept": "application/json" } });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    render(await response.json());
+  } catch (err) {
+    const conn = $("connection");
+    conn.textContent = "Statistik nicht erreichbar";
+    conn.classList.add("error");
+  }
+}
+
+$("refresh").addEventListener("click", refresh);
+setInterval(() => { if ($("auto").checked) refresh(); }, REFRESH_MS);
+refresh();

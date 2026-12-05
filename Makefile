@@ -14,7 +14,7 @@ API_URL    := http://localhost:8000
 WEB_URL    := http://localhost:8081
 CHAT_URL   := http://localhost:8082
 
-.PHONY: help build up down restart status logs logs-qdrant logs-api scrape collection ingest summary mcp mcp-test menu clean purge
+.PHONY: help build up down restart status logs logs-qdrant logs-api scrape collection delete-collection ingest summary stats mcp mcp-test menu clean purge
 
 help: ## Show target names with description
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -37,6 +37,7 @@ ifeq ($(PROD),1)
 else
 	@echo "Qdrant is running: $(QDRANT_URL) (dashboard at $(QDRANT_URL)/dashboard)"
 	@echo "API is running: $(API_URL) (docs at $(API_URL)/docs)"
+	@echo "Statistics dashboard is running: $(API_URL)/ (JSON: $(API_URL)/stats)"
 	@echo "Search frontend is running: $(WEB_URL)"
 	@echo "Flenski chat is running: $(CHAT_URL)"
 endif
@@ -65,11 +66,17 @@ scrape: ## Run the scraper in Docker, writes data/documents.json (ARGS="--start 
 collection: ## (Re)create the Qdrant collection from data/documents.schema.json; deletes existing data
 	$(COMPOSE) run --rm scraper scripts/create_collection.py
 
+delete-collection: ## Delete the Qdrant collection and all its vectors (ARGS="--collection foo --yes")
+	$(COMPOSE) run --rm scraper scripts/delete_collection.py $(ARGS)
+
 ingest: ## Ingest all remaining documents from data/documents.json into Qdrant (ARGS="--dry-run --rebuild")
 	$(COMPOSE) run --rm scraper scripts/ingest.py $(ARGS)
 
 summary: ## Show ingest summary: documents downloaded and stored in Qdrant
 	@python3 scripts/summary.py
+
+stats: ## Show the statistics from the API as JSON (dashboard: API_URL/)
+	@curl -fsS $(API_URL)/stats | python3 -m json.tool
 
 mcp-test: ## Test the MCP server (stdio): list tools, health check, run a search
 	$(COMPOSE) run --rm -T mcp python test_client.py

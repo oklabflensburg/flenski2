@@ -21,6 +21,9 @@ services:
       MISTRAL_EMBED_MODEL: ${MISTRAL_EMBED_MODEL:-mistral-embed}
       BM25_LANGUAGE: ${BM25_LANGUAGE:-german}
       API_ROOT_PATH: ${API_ROOT_PATH:-}
+      DATA_DIR: /app/data                  # scraper export + request log for /stats
+    volumes:
+      - ./data:/app/data                   # read by the statistics dashboard
     depends_on: [qdrant]
     restart: unless-stopped
 

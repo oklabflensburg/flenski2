@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ratsinfo Flensburg – Statistik</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>Ratsinfo Flensburg <span class="badge">Statistik</span></h1>
+    <p class="subtitle">Status von Index, Ingest-Pipeline und Anfragen (Suche &amp; Chat)</p>
+    <p class="meta">
+      <span id="generated">–</span>
+      <span id="connection" class="conn"></span>
+      <button id="refresh" class="link-btn" type="button">Jetzt aktualisieren</button>
+      <label class="auto">
+        <input type="checkbox" id="auto" checked />
+        automatisch (15 s)
+      </label>
+    </p>
+  </header>
+
+  <main>
+    <section>
+      <h2>Index</h2>
+      <div class="cards">
+        <div class="card">
+          <div class="value" id="stat-documents">–</div>
+          <div class="label">Dokumente indexiert</div>
+          <div class="sub" id="stat-meetings"></div>
+        </div>
+        <div class="card">
+          <div class="value" id="stat-chunks">–</div>
+          <div class="label">Chunks in Qdrant</div>
+          <div class="sub" id="stat-points"></div>
+        </div>
+        <div class="card">
+          <div class="value small" id="stat-period">–</div>
+          <div class="label">Indexierter Zeitraum</div>
+          <div class="sub">Sitzungsdaten der indexierten Dokumente</div>
+        </div>
+        <div class="card">
+          <div class="value small" id="stat-last-ingest">–</div>
+          <div class="label">Letzter Ingest</div>
+          <div class="sub" id="stat-qdrant"></div>
+        </div>
+      </div>
+      <div class="card chart-card">
+        <div class="chart-caption">Indexierte Dokumente pro Monat <span class="hint">(nach erstem Sitzungsdatum)</span></div>
+        <div class="chart" id="chart-months"></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Pipeline <span class="hint">Scrape → Download → Ingest</span></h2>
+      <div class="cards">
+        <div class="card">
+          <div class="value" id="stat-scraped">–</div>
+          <div class="label">Dokumente im Export</div>
+          <div class="sub" id="stat-scrape-meta"></div>
+        </div>
+        <div class="card">
+          <div class="value" id="stat-pdfs">–</div>
+          <div class="label">PDFs im Cache</div>
+          <div class="sub">heruntergeladen für den Ingest</div>
+        </div>
+        <div class="card">
+          <div class="value" id="stat-pending">–</div>
+          <div class="label">In der Pipeline</div>
+          <div class="sub">im Export, noch nicht indexiert</div>
+        </div>
+        <div class="card">
+          <div class="value" id="stat-notext">–</div>
+          <div class="label">Ohne Text</div>
+          <div class="sub">übersprungen (z. B. Scans ohne Textlayer)</div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Anfragen</h2>
+      <div class="cards">
+        <div class="card">
+          <div class="value" id="stat-search-total">–</div>
+          <div class="label">Suchanfragen</div>
+          <div class="sub" id="stat-search-meta"></div>
+        </div>
+        <div class="card">
+          <div class="value" id="stat-chat-total">–</div>
+          <div class="label">Chat-Anfragen</div>
+          <div class="sub" id="stat-chat-meta"></div>
+        </div>
+      </div>
+      <div class="card chart-card">
+        <div class="chart-caption">
+          Anfragen der letzten 14 Tage
+          <span class="legend"><span class="dot search"></span> Suche <span class="dot chat"></span> Chat</span>
+        </div>
+        <div class="chart" id="chart-days"></div>
+      </div>
+
+      <div class="card table-card">
+        <div class="chart-caption">Letzte Anfragen</div>
+        <table>
+          <thead>
+            <tr>
+              <th>Zeit</th><th>Typ</th><th>Quelle</th><th>Anfrage</th>
+              <th class="num">Treffer</th><th class="num">Tokens</th>
+              <th class="num">Dauer</th><th class="num">Status</th>
+            </tr>
+          </thead>
+          <tbody id="recent-rows">
+            <tr><td colspan="8" class="empty">Noch keine Anfragen erfasst.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>Verteilung <span class="hint">der indexierten Dokumente</span></h2>
+      <div class="two-col">
+        <div class="card table-card">
+          <div class="chart-caption">Nach Dokumenttyp</div>
+          <table class="dist" id="dist-types">
+            <tbody><tr><td class="empty">–</td></tr></tbody>
+          </table>
+        </div>
+        <div class="card table-card">
+          <div class="chart-caption">Nach Gremium</div>
+          <table class="dist" id="dist-committees">
+            <tbody><tr><td class="empty">–</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="stats.js"></script>
+</body>
+</html>

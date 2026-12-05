@@ -174,15 +174,23 @@ def delete_points_by_url(base_url: str, url: str) -> bool:
 def load_json(path: str, default):
     if not os.path.exists(path):
         return default
-    with open(path, encoding="utf-8") as fh:
-        return json.load(fh)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    except json.JSONDecodeError as err:
+        print(f"Warning: {path} is corrupt ({err}); treating as empty. "
+              "Documents will be re-ingested.", file=sys.stderr)
+        return default
 
 
 def save_json(path: str, data) -> None:
     out_dir = os.path.dirname(os.path.abspath(path))
     os.makedirs(out_dir, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as fh:
+    # Atomic write: a crash can no longer leave a truncated (empty) file behind
+    tmp_path = f"{path}.tmp"
+    with open(tmp_path, "w", encoding="utf-8") as fh:
         json.dump(data, fh, ensure_ascii=False, indent=2)
+    os.replace(tmp_path, path)
 
 
 # ---------------------------------------------------------------------------

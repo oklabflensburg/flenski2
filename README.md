@@ -25,7 +25,7 @@ Scrape (SD.NET RIM) ──▶ data/documents.json ──▶ Ingest (chunk, embed
 | Service   | URL                                    | Purpose                                           |
 |-----------|----------------------------------------|---------------------------------------------------|
 | Qdrant    | http://localhost:6333 (REST, dashboard) | Vector database, hybrid collection `documents`    |
-| API       | http://localhost:8000 (docs: `/docs`)  | Search API (`POST /search`), health check        |
+| API       | http://localhost:8000 (docs: `/docs`)  | Search API (`POST /search`), health check, statistics dashboard (`/`, JSON: `GET /stats`) |
 | Web       | http://localhost:8081                  | Search UI with filters, modes, recency boost      |
 | Flenski   | http://localhost:8082                  | German AI chat assistant for citizens            |
 | Scraper   | – (run on demand)                      | Scrapes meetings and PDFs into `data/`            |
@@ -57,11 +57,25 @@ Then:
 
 - Search UI: http://localhost:8081
 - Chat with Flenski: http://localhost:8082
+- Statistics dashboard: http://localhost:8000/ (JSON: `GET /stats`)
 - API docs: http://localhost:8000/docs
 - Qdrant dashboard: http://localhost:6333/dashboard
 
 Typical refresh cycle: `make scrape && make ingest` (incremental – only new
 documents are embedded; points of removed documents are deleted).
+
+## Statistics dashboard
+
+The API serves a small statistics dashboard at `http://localhost:8000/`
+(JSON API: `GET /stats`). It shows how many documents and chunks are
+indexed and over which meeting dates, the state of the ingest pipeline
+(scraped, cached, still pending), and the tracked requests: every search
+(web UI and MCP) and every Flenski chat turn with duration, status and
+Mistral token usage (prompt/completion tokens for chat turns, embedding
+tokens for searches). The request log lives in `data/stats.db` (SQLite,
+entries are pruned after 90 days); chat questions themselves are never
+stored. In production the dashboard is reachable at
+`https://flenski.hendrikgoebel.de/stats/` (JSON there: `/api/stats`).
 
 ## Make targets
 
@@ -74,7 +88,10 @@ documents are embedded; points of removed documents are deleted).
 | `make logs`, `logs-qdrant`, `logs-api` | Follow logs (Ctrl+C)                                 |
 | `make scrape`         | Run the scraper. `ARGS="--start 2026-01-01 --end 2026-01-31"`     |
 | `make collection`     | (Re)create the Qdrant collection. Deletes existing data (warning) |
+| `make delete-collection` | Delete the Qdrant collection, all its vectors and the ingest state. `ARGS="--collection foo --yes"` |
 | `make ingest`         | Index documents. `ARGS="--dry-run"` or `ARGS="--rebuild"`         |
+| `make summary`        | Ingest summary from the local data files                          |
+| `make stats`          | Statistics from the API as JSON (dashboard: `API_URL/`)         |
 | `make menu`           | Interactive management menu (alternative to the targets)          |
 | `make mcp-test`       | Test the MCP server (list tools, health check, search)            |
 | `make mcp`            | Print MCP registration snippets for MCP clients                   |
@@ -142,6 +159,7 @@ language (`BM25_LANGUAGE`, default german) and chunking
 ├── scrape.py                  # meeting + PDF link scraper
 ├── scripts/
 │   ├── create_collection.py   # Qdrant collection from the schema
+│   ├── delete_collection.py   # delete the Qdrant collection
 │   └── ingest.py              # download, extract, chunk, embed, upsert
 ├── api/                       # FastAPI: /health, /search
 ├── web/                       # German search UI (static)
@@ -197,6 +215,7 @@ It routes:
 |------------|---------------------------|------------------------------------------------------|
 | `/`        | Flenski chat (UI + /chat) | `127.0.0.1:18082`                                    |
 | `/search`  | Search web UI            | `127.0.0.1:18081`, prefix stripped; `GET /search` redirects to `/search/` (UI page), `POST /search` goes to the API |
+| `/stats`   | Statistics dashboard     | `127.0.0.1:18000`, prefix stripped; redirects to `/stats/` (page); the JSON the dashboard polls is `/stats/stats` |
 | `/api/...` | Search REST API          | `127.0.0.1:18000`, prefix stripped; `API_ROOT_PATH=/api` (set in `docker-compose.prod.yml`) fixes the OpenAPI docs URLs |
 | `/mcp`     | MCP server (HTTP)        | `127.0.0.1:18083`, streamable HTTP for remote clients |
 
@@ -224,8 +243,10 @@ Everything public is served over HTTPS at `https://flenski.hendrikgoebel.de`
 | `/` | Flenski chat UI (static frontend) | GET |
 | `/chat` | Flenski chat backend (UI calls this) | POST |
 | `/search` | Search web UI (`/search` redirects to `/search/`; `POST /search` is the UI's same-origin API call) | GET/POST |
+| `/stats` | Statistics dashboard (`/stats` redirects to `/stats/`) | GET |
 | `/api/health` | Search API health check | GET |
 | `/api/search` | Hybrid search (BM25 + vector) | POST |
+| `/api/stats` | Statistics as JSON (what the dashboard polls) | GET |
 | `/api/docs` | Search API Swagger UI | GET |
 | `/api/openapi.json` | Search API OpenAPI schema | GET |
 | `/mcp` | MCP server, streamable HTTP (for MCP clients, not a browser page) | POST |

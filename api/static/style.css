@@ -1,0 +1,201 @@
+/* Ratsinfo Flensburg – Statistik-Dashboard */
+
+:root {
+  --bg: #f4f6f8;
+  --card: #ffffff;
+  --ink: #1c2430;
+  --muted: #667488;
+  --accent: #1657ff;
+  --accent-soft: #eef3ff;
+  --chat: #0e9f6e;
+  --border: #dde3ec;
+  --radius: 10px;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  line-height: 1.5;
+}
+
+header { padding: 1.5rem 1rem 0.5rem; text-align: center; }
+h1 { margin: 0; font-size: 1.6rem; }
+h2 { margin: 2rem 0 0.75rem; font-size: 1.15rem; }
+.subtitle { margin: 0.25rem 0 0; color: var(--muted); }
+
+.badge {
+  vertical-align: 0.15em;
+  padding: 0.15rem 0.6rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 999px;
+}
+
+.meta {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+  display: flex;
+  justify-content: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.conn::before { content: "·"; margin-right: 0.5rem; }
+.conn.error { color: #c92a2a; font-weight: 600; }
+
+.link-btn {
+  border: none;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+}
+.link-btn:hover { text-decoration: underline; }
+
+.auto { cursor: pointer; }
+
+main { max-width: 900px; margin: 1rem auto 3rem; padding: 0 1rem; }
+
+/* --- Cards --- */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 0.75rem;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem 1.1rem;
+}
+
+.card .value {
+  font-size: 1.9rem;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.card .value.small { font-size: 1.2rem; }
+.card .label { margin-top: 0.15rem; font-weight: 600; }
+.card .sub { margin-top: 0.3rem; color: var(--muted); font-size: 0.8rem; }
+
+.chart-card { margin-top: 0.75rem; }
+.chart-caption {
+  font-weight: 600;
+  margin-bottom: 0.75rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.hint { color: var(--muted); font-weight: 400; font-size: 0.8rem; }
+.legend { font-size: 0.8rem; color: var(--muted); font-weight: 400; }
+.dot {
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  border-radius: 50%;
+  margin: 0 0.25rem 0 0.5rem;
+}
+.dot.search { background: var(--accent); }
+.dot.chat { background: var(--chat); margin-left: 0.75rem; }
+
+/* --- Bar charts (pure CSS) --- */
+.chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 140px;
+  padding-top: 0.5rem;
+}
+
+.chart .col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 100%;
+}
+
+.chart .bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  width: 100%;
+  height: 100%;
+  justify-content: center;
+}
+
+.chart .bar {
+  flex: 1;
+  max-width: 22px;
+  border-radius: 3px 3px 0 0;
+  background: var(--accent);
+  min-height: 0;
+}
+.chart .bar.chat { background: var(--chat); }
+
+.chart .tick {
+  margin-top: 0.3rem;
+  font-size: 0.65rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* --- Tables --- */
+.table-card { margin-top: 0.75rem; padding-bottom: 0.5rem; }
+
+table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+th {
+  text-align: left;
+  color: var(--muted);
+  font-weight: 600;
+  border-bottom: 1px solid var(--border);
+  padding: 0.4rem 0.6rem 0.4rem 0;
+}
+td {
+  border-bottom: 1px solid var(--border);
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+tr:last-child td { border-bottom: none; }
+td.num, th.num { text-align: right; padding-right: 0; }
+td.empty { color: var(--muted); text-align: center; padding: 1rem 0; }
+
+.chip {
+  display: inline-block;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.chip.search { color: var(--accent); background: var(--accent-soft); }
+.chip.chat { color: var(--chat); background: #e6f6ef; }
+.chip.ok { color: var(--chat); background: #e6f6ef; }
+.chip.err { color: #c92a2a; background: #ffe3e3; }
+
+.dist td:first-child { color: var(--ink); }
+.dist td:last-child { color: var(--muted); }
+
+.two-col {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 0.75rem;
+}

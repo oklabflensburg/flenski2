@@ -9,7 +9,10 @@ function-calling tool (agentic RAG). The chat UI is served from ./static.
 Endpoints:
   POST /chat  - conversation turn: {"messages": [{"role", "content"}, ...]}
                 returns {"answer": "...", "sources": [...]}
-  GET  /      - static chat frontend
+  GET  /       - static chat frontend
+
+Every chat turn is reported to the statistics endpoint of the API
+(POST /stats/track) for the statistics dashboard.
 """
 
 from __future__ import annotations
@@ -18,6 +21,8 @@ import json
 import logging
 import os
 import sys
+import time
+import urllib.request
 from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -158,6 +163,41 @@ class ChatRequest(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# Statistics: report every chat turn to the API (POST /stats/track)
+# ---------------------------------------------------------------------------
+
+def post_tracking(payload: dict[str, Any]) -> None:
+    """Send a tracking report to the API statistics endpoint.
+    Best effort: failures are logged, never raised."""
+    url = API_URL_FOR_MCP.rstrip("/") + "/stats/track"
+    data = json.dumps(payload).encode()
+    req = urllib.request.Request(url, data=data, method="POST", headers={
+        "Content-Type": "application/json",
+    })
+    try:
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            resp.read()
+    except OSError as err:
+        log.warning("Statistics tracking failed (API at %s): %s", API_URL_FOR_MCP, err)
+
+
+async def track_chat(status: int, start: float, searches: int,
+                     usage: dict[str, int]) -> None:
+    """Report a finished chat turn: HTTP status, duration in milliseconds,
+    how many tool searches it performed and the Mistral token usage of
+    its completion calls."""
+    duration_ms = round((time.perf_counter() - start) * 1000)
+    await run_in_threadpool(post_tracking, {
+        "kind": "chat",
+        "status": status,
+        "duration_ms": duration_ms,
+        "results": searches,
+        "tokens_prompt": usage.get("prompt", 0),
+        "tokens_completion": usage.get("completion", 0),
+    })
+
+
+# ---------------------------------------------------------------------------
 # MCP client: spawn the search server per call and run the search tool
 # ---------------------------------------------------------------------------
 async def mcp_search(arguments: dict[str, Any]) -> str:
@@ -195,7 +235,34 @@ def collect_sources(tool_result: str, sources: dict[str, dict]) -> None:
 
 @app.post("/chat")
 async def chat(request: ChatRequest) -> dict:
-    """One conversation turn: research with the search tool, then answer."""
+    """One conversation turn: research with the search tool, then answer.
+    Every turn (success or error) is reported to the statistics endpoint
+    of the API (POST /stats/track) - the question itself is not sent."""
+    start = time.perf_counter()
+    usage = {"prompt": 0, "completion": 0}
+    try:
+        result = await chat_turn(request, usage)
+    except HTTPException as err:
+        await track_chat(err.status_code, start, 0, usage)
+        raise
+    except Exception:
+        await track_chat(500, start, 0, usage)
+        raise
+    await track_chat(200, start, len(result.get("searches") or []), usage)
+    return result
+
+
+def add_usage(usage: dict[str, int], response: Any) -> None:
+    """Accumulate the Mistral token usage of one completion call."""
+    tokens = getattr(response, "usage", None)
+    if tokens is not None:
+        usage["prompt"] += getattr(tokens, "prompt_tokens", 0) or 0
+        usage["completion"] += getattr(tokens, "completion_tokens", 0) or 0
+
+
+async def chat_turn(request: ChatRequest, usage: dict[str, int]) -> dict:
+    """The actual conversation turn (called by the /chat endpoint).
+    `usage` accumulates the Mistral token usage of every completion."""
     if not MISTRAL_API_KEY:
         raise HTTPException(status_code=503, detail="MISTRAL_API_KEY is not set")
 
@@ -215,6 +282,7 @@ async def chat(request: ChatRequest) -> dict:
         response = await mistral_complete(
             client, model=CHAT_MODEL, messages=messages,
             tools=[SEARCH_TOOL])
+        add_usage(usage, response)
         message = response.choices[0].message
         tool_calls = getattr(message, "tool_calls", None)
 
@@ -270,6 +338,7 @@ async def chat(request: ChatRequest) -> dict:
     # Tool budget exhausted: ask for the final answer without tools
     response = await mistral_complete(client, model=CHAT_MODEL,
                                       messages=messages)
+    add_usage(usage, response)
     return {"answer": response.choices[0].message.content or "",
             "sources": list(sources.values()),
             "searches": searches}
