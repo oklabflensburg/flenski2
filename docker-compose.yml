@@ -57,6 +57,7 @@ services:
     profiles: ["mcp"]              # spawned per MCP client connection, not with `make up`
     environment:
       API_URL: ${API_INTERNAL_URL:-http://api:8000}
+      MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:-}
     depends_on: [api]
 
   mcp-http:
@@ -67,13 +68,19 @@ services:
     environment:
       MCP_TRANSPORT: streamable-http
       API_URL: ${API_INTERNAL_URL:-http://api:8000}
+      MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:-}
     depends_on: [api]
     restart: unless-stopped
 
   scraper:
     build: .
     profiles: ["scrape"]          # only started via `docker compose run scraper`
-    depends_on: [qdrant, api]     # api: the ingest reports its token usage to /stats/track
+    # NOTE: no dependency on the api service on purpose: the ingest reports
+    # its token usage to the API, but that report is best effort (a missing
+    # API just prints a note). Making api a dependency here lets a bare
+    # `docker compose run scraper ...` (without the prod override) recreate
+    # the api container with public dev ports and break the site.
+    depends_on: [qdrant]
     volumes:
       - .:/app                    # script and JSON output in the project directory
     environment:

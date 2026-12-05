@@ -19,7 +19,7 @@ API_URL    := http://localhost:8000
 WEB_URL    := http://localhost:8081
 CHAT_URL   := http://localhost:8082
 
-.PHONY: help build up down restart status logs logs-qdrant logs-api scrape collection delete-collection ingest summary stats mcp mcp-test menu clean purge
+.PHONY: help build up down restart status logs logs-qdrant logs-api scrape collection delete-collection ingest summary stats mcp mcp-test menu clean purge reset-pipeline
 
 help: ## Show target names with description
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -102,3 +102,13 @@ clean: down ## Remove containers, keep the volume
 
 purge: clean ## WARNING: remove containers AND volume (all data is lost)
 	$(COMPOSE) down -v
+
+reset-pipeline: ## WARNING: remove all pipeline files: documents.json, PDF cache, fastembed cache, ingest state (the Qdrant collection is kept)
+	@echo "Removing pipeline files:"
+	@echo "  data/documents.json   (scrape export)"
+	@echo "  data/pdf_cache/       (downloaded PDFs)"
+	@echo "  data/.cache/          (fastembed model cache)"
+	@echo "  data/ingest_state.json (incremental ingest state)"
+	@rm -rf data/pdf_cache data/.cache
+	@rm -f data/documents.json data/ingest_state.json
+	@echo "Done. Qdrant is untouched - run 'make collection' to also start with a fresh collection."

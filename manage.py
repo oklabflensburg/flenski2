@@ -179,6 +179,18 @@ def action_purge() -> None:
         print("  Cancelled.")
 
 
+def action_reset_pipeline() -> None:
+    print("\nWARNING: this removes ALL files the pipeline has produced locally:")
+    print("         data/documents.json, data/pdf_cache/, data/.cache/,")
+    print("         data/ingest_state.json")
+    print("         The Qdrant collection is NOT touched (use the menu")
+    print("         option 'Create Qdrant collection' for a fresh collection).")
+    if confirm("  Remove all pipeline files?"):
+        make("reset-pipeline")
+    else:
+        print("  Cancelled.")
+
+
 # ---------------------------------------------------------------------------
 # Menu
 # ---------------------------------------------------------------------------
@@ -201,6 +213,7 @@ MENU = """
 13) Rebuild images
 14) Remove containers, keep data
 15) Remove containers AND data   (destructive!)
+16) Remove all pipeline files   (destructive! documents.json, caches, state)
  0) Exit
 """
 
@@ -220,6 +233,7 @@ ACTIONS = {
     "13": lambda: make("build"),
     "14": lambda: make("clean"),
     "15": action_purge,
+    "16": action_reset_pipeline,
 }
 
 

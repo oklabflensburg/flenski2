@@ -17,6 +17,7 @@ Usage in MCP clients (stdio), run from the project directory:
 
 from __future__ import annotations
 
+import hmac
 import json
 import os
 import urllib.error
@@ -26,6 +27,12 @@ from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 
 API_URL = os.environ.get("API_URL", "http://localhost:8000").rstrip("/")
+
+# Bearer token guard for the streamable-http transport. MCP clients answer
+# a 401 with OAuth discovery and then prompt for a token, so bearer auth is
+# the one method every client can use (HTTP basic auth is not supported by
+# the MCP spec). Empty token (default, local dev) disables the check.
+MCP_AUTH_TOKEN = os.environ.get("MCP_AUTH_TOKEN", "")
 
 # Host validation (DNS rebinding protection). FastMCP enables it with an
 # empty allowlist when binding to 0.0.0.0, which rejects every request
@@ -211,6 +218,9 @@ flenski2 project directory (or add
       <code>streamable-http</code>.</li>
   <li><code>MCP_HOST</code> / <code>MCP_PORT</code> &ndash; bind address for
       streamable-http (default <code>0.0.0.0:8000</code>).</li>
+  <li><code>MCP_AUTH_TOKEN</code> &ndash; when set, the streamable-http
+      endpoint requires <code>Authorization: Bearer &lt;token&gt;</code>;
+      enter the token in your MCP client when it asks for one.</li>
 </ul>
 </body>
 </html>"""
@@ -249,6 +259,38 @@ class ClientManualMiddleware:
         await self.app(scope, receive, send)
 
 
+class BearerAuthMiddleware:
+    """Requires ``Authorization: Bearer <token>`` when MCP_AUTH_TOKEN is set.
+
+    Rejects with 401 + ``WWW-Authenticate: Bearer`` (the challenge MCP clients
+    expect; it makes them prompt for a token). Wrapped INSIDE
+    ClientManualMiddleware, so plain browser GETs still show the setup manual
+    (it contains no secrets); real MCP traffic (POST, SSE GET) is checked.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if MCP_AUTH_TOKEN and scope["type"] == "http":
+            headers = {
+                key.decode("latin-1").lower(): value.decode("latin-1")
+                for key, value in scope.get("headers", [])
+            }
+            auth = headers.get("authorization", "")
+            expected = "Bearer " + MCP_AUTH_TOKEN
+            if not hmac.compare_digest(auth, expected):
+                from starlette.responses import JSONResponse
+
+                await JSONResponse(
+                    {"error": "unauthorized"},
+                    status_code=401,
+                    headers={"WWW-Authenticate": "Bearer"},
+                )(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
 if __name__ == "__main__":
     # stdio transport (default): spawned by an MCP client as a subprocess.
     # "streamable-http": serves the tools over HTTP for remote clients
@@ -260,7 +302,8 @@ if __name__ == "__main__":
 
         mcp.settings.host = os.environ.get("MCP_HOST", "0.0.0.0")
         mcp.settings.port = int(os.environ.get("MCP_PORT", "8000"))
-        app = ClientManualMiddleware(mcp.streamable_http_app())
+        app = ClientManualMiddleware(
+            BearerAuthMiddleware(mcp.streamable_http_app()))
         uvicorn.run(app, host=mcp.settings.host, port=mcp.settings.port)
     else:
         mcp.run()

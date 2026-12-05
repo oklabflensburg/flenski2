@@ -100,6 +100,7 @@ is reachable at `https://flenski.hendrikgoebel.de/stats/`
 | `make build`          | Build images, pull Qdrant                                         |
 | `make clean`          | Remove containers, keep the volume                                |
 | `make purge`          | Remove containers AND data (destructive)                         |
+| `make reset-pipeline` | WARNING: remove all pipeline files: `documents.json`, PDF cache, fastembed cache, ingest state (Qdrant is kept) |
 
 The interactive menu (`python3 manage.py`) is a prompt-driven alternative to
 the make targets, including a CLI search against the API.
@@ -233,12 +234,20 @@ location `/search` splits by method — GET/HEAD redirect to the page at
 `/search/`, everything else is passed to the web container, which proxies
 it to the api service.
 
-The whole site (chat, search UI, API, MCP, stats, Qdrant) is behind HTTP
+The whole site (chat, search UI, API, stats, Qdrant) is behind HTTP
 basic auth, declared once at server level in the nginx config. The
 credentials live in `/etc/nginx/.htpasswd_flenski` on the server (created
 with `sudo htpasswd -c /etc/nginx/.htpasswd_flenski <user>`; one user for
 everything). Browsers ask once and then send the credentials with every
-request; API and MCP clients must send an `Authorization` header.
+request; API clients must send an `Authorization` header.
+
+The one exception is the MCP endpoint `/mcp`: MCP clients cannot do HTTP
+basic auth (per the MCP spec they answer a 401 with OAuth discovery and
+ask for a bearer token), so that location opts out of the basic auth.
+Instead the MCP server itself requires a bearer token: `MCP_AUTH_TOKEN`
+is set in `.env` on the server, and MCP clients send
+`Authorization: Bearer <token>` — when a client asks for a token after
+connecting, paste that value.
 
 The Qdrant dashboard is exposed at `/qdrant/dashboard`. Important: the
 dashboard SPA calls the Qdrant REST API (`/collections`, `/readyz`,

@@ -41,7 +41,8 @@ scrape.py ──▶ data/documents.json ──▶ scripts/ingest.py ──▶ Qd
 ## Running everything
 
 Docker Compose is the only supported runtime; there is no local venv flow.
-`.env` (gitignored, see `.env.example`) holds **only** `MISTRAL_API_KEY` —
+`.env` (gitignored, see `.env.example`) holds only secrets —
+`MISTRAL_API_KEY` and `MCP_AUTH_TOKEN` (bearer token for the MCP endpoint);
 every other setting is versioned in `docker-compose.yml` /
 `docker-compose.prod.yml`. Never commit `.env` or real keys.
 
