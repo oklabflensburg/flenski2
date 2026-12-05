@@ -1,0 +1,29 @@
+# Production override for docker-compose.yml (versioned in git, applied with
+# `make PROD=1 ...` on the server — never merged into the dev defaults).
+#
+# Everything here is public configuration: loopback-only ports behind the
+# host nginx (moved out of common ranges) and the /api prefix for the API.
+# Secrets (MISTRAL_API_KEY) live in .env on the server — the only env file.
+services:
+  qdrant:
+    ports: !override
+      - "127.0.0.1:16333:6333"
+      - "127.0.0.1:16334:6334"
+
+  api:
+    ports: !override
+      - "127.0.0.1:18000:8000"
+    environment:
+      API_ROOT_PATH: /api
+
+  web:
+    ports: !override
+      - "127.0.0.1:18081:80"
+
+  chat:
+    ports: !override
+      - "127.0.0.1:18082:8000"
+
+  mcp-http:
+    ports: !override
+      - "127.0.0.1:18083:8000"

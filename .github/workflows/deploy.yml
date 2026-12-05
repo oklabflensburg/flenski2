@@ -3,10 +3,11 @@
 # The server keeps a clone of this repository at /opt/flenski and pulls the
 # latest main, then rebuilds and restarts the Docker Compose stack.
 #
-# Environment config: .env.prod is REGENERATED on every deploy from the
-# versioned template .env.prod.example plus .env.prod.secret (MISTRAL_API_KEY,
-# kept only on the server, never in git). `make ENV_FILE=.env.prod up` runs
-# `make env-prod` first, so port/settings changes only need a commit + push.
+# Environment config: the server keeps exactly ONE env file, .env (chmod 600,
+# never in git), holding MISTRAL_API_KEY. All other production settings are
+# versioned in git: defaults in docker-compose.yml plus the override
+# docker-compose.prod.yml (loopback-only ports, /api prefix), applied via
+# `make PROD=1 up`. Port/settings changes only need a commit + push.
 #
 # Required repository secrets (Settings → Secrets and variables → Actions):
 #   SSH_HOST        e.g. flenski.hendrikgoebel.de
@@ -50,21 +51,20 @@ jobs:
             git reset --hard origin/main
 
             # Rebuild and restart the stack (data volume is kept).
-            # make env-prod runs first (prerequisite of up with ENV_FILE=.env.prod)
-            # and regenerates .env.prod from .env.prod.example + .env.prod.secret.
-            make ENV_FILE=.env.prod up
+            # PROD=1 applies docker-compose.prod.yml (loopback-only ports).
+            make PROD=1 up
 
             # Fail the deploy if any Flenski container listens on a public
             # interface: prod ports must be loopback-only behind nginx.
             if docker ps --format '{{.Names}} {{.Ports}}' \
                 | grep -E '^(flenski-chat|ratsinfo-api|ratsinfo-mcp|ratsinfo-web|qdrant) ' \
                 | grep -q '0.0.0.0'; then
-              echo 'ERROR: a Flenski container is bound to 0.0.0.0 (check .env.prod.example)' >&2
+              echo 'ERROR: a Flenski container is bound to 0.0.0.0 (check docker-compose.prod.yml)' >&2
               docker ps --format '{{.Names}}  {{.Ports}}' \
                 | grep -E '^(flenski-chat|ratsinfo-api|ratsinfo-mcp|ratsinfo-web|qdrant) '
               exit 1
             fi
 
             # Fail the job if the containers are not healthy afterwards.
-            docker compose --env-file .env.prod ps --status running \
-              --format 'table {{.Name}}\t{{.Status}}'
+            docker compose --env-file .env -f docker-compose.yml -f docker-compose.prod.yml \
+              ps --status running --format 'table {{.Name}}\t{{.Status}}'

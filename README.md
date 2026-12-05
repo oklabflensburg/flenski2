@@ -159,30 +159,30 @@ language (`BM25_LANGUAGE`, default german) and chunking
 
 ## Production
 
-`.env.prod.example` is the versioned production configuration: all host
-ports are bound to `127.0.0.1` only (nothing public) and moved out of common
-ranges to avoid conflicts — Qdrant 16333/16334, API 18000, web 18081, Flenski
-18082, MCP 18083. The actual `.env.prod` is never edited by hand and never
-committed: `make env-prod` regenerates it from `.env.prod.example` plus
-`.env.prod.secret` (which holds only `MISTRAL_API_KEY` and exists only on
-the server). `make ENV_FILE=.env.prod up` runs this automatically, so
-port/settings changes just need a commit and push — the next deploy applies
-them, and the server copy can never drift from the repo.
+There is exactly **one env file, `.env`** (dev and prod): it holds only
+`MISTRAL_API_KEY`, is gitignored and never committed. Everything else is
+versioned in git: defaults live in `docker-compose.yml`, and the production
+differences — all host ports bound to `127.0.0.1` only (nothing public) and
+moved out of common ranges (Qdrant 16333/16334, API 18000, web 18081, Flenski
+18082, MCP 18083) plus `API_ROOT_PATH=/api` — live in the override file
+`docker-compose.prod.yml`, applied with `make PROD=1 <target>`. Port/settings
+changes just need a commit and push — the next deploy applies them, and the
+server config can never drift from the repo.
 
 One-time setup on the server (`/opt/flenski`):
 
 ```bash
-printf 'MISTRAL_API_KEY=your-key-here\n' > .env.prod.secret
-chmod 600 .env.prod.secret
-make ENV_FILE=.env.prod up
+printf 'MISTRAL_API_KEY=your-key-here\n' > .env
+chmod 600 .env
+make PROD=1 up
 ```
 
-Use the prod env for every make target:
+Use `PROD=1` for every make target on the server:
 
 ```bash
-make ENV_FILE=.env.prod up
-make ENV_FILE=.env.prod scrape
-make ENV_FILE=.env.prod ingest
+make PROD=1 up
+make PROD=1 scrape
+make PROD=1 ingest
 ```
 
 The search UI calls the API same-origin (the web container proxies
@@ -197,7 +197,7 @@ It routes:
 |------------|---------------------------|------------------------------------------------------|
 | `/`        | Flenski chat (UI + /chat) | `127.0.0.1:18082`                                    |
 | `/search`  | Search web UI            | `127.0.0.1:18081`, prefix stripped; `GET /search` redirects to `/search/` (UI page), `POST /search` goes to the API |
-| `/api/...` | Search REST API          | `127.0.0.1:18000`, prefix stripped; `API_ROOT_PATH=/api` (set in `.env.prod`) fixes the OpenAPI docs URLs |
+| `/api/...` | Search REST API          | `127.0.0.1:18000`, prefix stripped; `API_ROOT_PATH=/api` (set in `docker-compose.prod.yml`) fixes the OpenAPI docs URLs |
 | `/mcp`     | MCP server (HTTP)        | `127.0.0.1:18083`, streamable HTTP for remote clients |
 
 The search UI is mounted under `/search`: the prefix is stripped and the
@@ -226,7 +226,7 @@ Everything public is served over HTTPS at `https://flenski.hendrikgoebel.de`
 | `/mcp` | MCP server, streamable HTTP (for MCP clients, not a browser page) | POST |
 
 The `/api` prefix is stripped by nginx before the request reaches the API
-container; `API_ROOT_PATH=/api` (set in `.env.prod`) makes the generated
+container; `API_ROOT_PATH=/api` (set in `docker-compose.prod.yml`) makes the generated
 docs URLs correct.
 
 Not reachable from outside (bound to `127.0.0.1` on the server — use them

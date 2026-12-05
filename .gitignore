@@ -1,4 +1,6 @@
-# Environment configuration (contains local settings and secrets, never commit)
+# Environment configuration (secrets, never commit). .env is the only env
+# file; the .env.prod* entries only guard against leftovers of the old
+# split-file setup.
 .env
 .env.prod
 .env.prod.secret
@@ -9,3 +11,6 @@ __pycache__/
 
 # Scraped data
 data/
+
+# macOS
+.DS_Store
