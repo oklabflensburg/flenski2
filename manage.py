@@ -87,10 +87,7 @@ def action_scrape() -> None:
     start = ask_date("  Start date", first)
     end = ask_date("  End date", last.isoformat())
     out = ask("  Output file", "data/documents.json")
-    args = f"--start {start} --end {end} --out /app/{os.path.basename(out)}"
-    make("scrape", f"ARGS={args}")
-    if out != f"data/{os.path.basename(out)}":
-        print(f"  Note: the container writes to /app/{os.path.basename(out)}")
+    make("scrape", f"ARGS=--start {start} --end {end} --out {out}")
 
 
 def action_ingest() -> None:
