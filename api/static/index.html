@@ -112,6 +112,23 @@
           <div class="sub" id="stat-search-tokens-meta"></div>
         </div>
       </div>
+
+      <div class="card table-card">
+        <div class="chart-caption">Tokens nach Kategorie <span class="hint">(Mistral-API, aufsummiert über alle erfassten Anfragen)</span></div>
+        <table>
+          <thead>
+            <tr>
+              <th>Kategorie</th>
+              <th class="num">Eingabe</th>
+              <th class="num">Ausgabe</th>
+              <th class="num">Gesamt</th>
+            </tr>
+          </thead>
+          <tbody id="token-category-rows">
+            <tr><td colspan="4" class="empty">–</td></tr>
+          </tbody>
+        </table>
+      </div>
       <div class="card chart-card">
         <div class="chart-caption">
           Anfragen der letzten 14 Tage

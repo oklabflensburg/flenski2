@@ -45,6 +45,13 @@ function setText(id, text) {
   if (el) el.textContent = text;
 }
 
+function tdNum(value) {
+  const el = document.createElement("td");
+  el.className = "num";
+  el.textContent = fmtNum(value || 0);
+  return el;
+}
+
 /* --- Bar chart: columns with one bar (searches) or two bars per day --- */
 function renderChart(id, columns, { twoBars = false } = {}) {
   const chart = $(id);
@@ -228,6 +235,39 @@ function render(data) {
   setText("stat-tokens-meta",
     `Chat: ${fmtNum(chatTokens)} · Suche: ${fmtNum(searchTokens)}` +
     ` · Ingest: ${fmtNum(ingest.tokens_total || 0)}`);
+
+  // Tokens per category (chat, search, ingest) with prompt/completion split
+  const tokenRows = $("token-category-rows");
+  tokenRows.textContent = "";
+  const categories = [
+    ["Chat (Mistral)", requests.chat],
+    ["Suche (Embeddings)", requests.search],
+    ["Ingest (Embeddings)", requests.ingest],
+  ];
+  for (const [name, block] of categories) {
+    const b = block || {};
+    const row = document.createElement("tr");
+    const nameTd = document.createElement("td");
+    nameTd.textContent = name;
+    row.append(
+      nameTd,
+      tdNum(b.tokens_prompt),
+      tdNum(b.tokens_completion),
+      tdNum((b.tokens_prompt || 0) + (b.tokens_completion || 0)),
+    );
+    tokenRows.append(row);
+  }
+  const sumRow = document.createElement("tr");
+  sumRow.className = "total-row";
+  const sumName = document.createElement("td");
+  sumName.textContent = "Gesamt";
+  sumRow.append(
+    sumName,
+    tdNum(tokenTotal.tokens_prompt),
+    tdNum(tokenTotal.tokens_completion),
+    tdNum(tokenTotal.tokens_total),
+  );
+  tokenRows.append(sumRow);
 
   renderRequests(requests);
   renderDistTable("dist-types", index.by_type);

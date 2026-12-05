@@ -192,6 +192,12 @@ td.empty { color: var(--muted); text-align: center; padding: 1rem 0; }
 .chip.ok { color: var(--chat); background: #e6f6ef; }
 .chip.err { color: #c92a2a; background: #ffe3e3; }
 
+.total-row td {
+  font-weight: 600;
+  border-top: 2px solid var(--border);
+  border-bottom: none;
+}
+
 .dist td:first-child { color: var(--ink); }
 .dist td:last-child { color: var(--muted); }
 
