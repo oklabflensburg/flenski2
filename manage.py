@@ -86,15 +86,23 @@ def action_scrape() -> None:
 
 
 def action_ingest() -> None:
+    today = dt.date.today()
+    week_ago = (today - dt.timedelta(days=6)).isoformat()
     print("\nIngest data/documents.json into the Qdrant collection")
     print("  1) full ingest (only new documents)")
     print("  2) dry run (download, extract, chunk - no vectors, no upserts)")
-    print("  3) rebuild (reprocess ALL documents, refreshes vectors)")
+    print("  3) rebuild (reprocess ALL documents in the period, refreshes vectors)")
+    print("  4) ignore the time period, use ALL documents in the export")
     choice = ask("  Mode", "1")
-    args = {"1": "", "2": "--dry-run", "3": "--rebuild"}.get(choice)
+    modes = {"1": "", "2": "--dry-run", "3": "--rebuild", "4": "--all"}
+    args = modes.get(choice)
     if args is None:
         print("  Invalid choice.")
         return
+    if choice != "4":
+        start = ask_date("  Start date", week_ago)
+        end = ask_date("  End date", today.isoformat())
+        args = f"{args} --start {start} --end {end}".strip()
     make("ingest", f"ARGS={args}".strip())
 
 
@@ -173,7 +181,7 @@ MENU = """
  5) Follow logs
  6) Scrape documents (period prompt)
  7) Create Qdrant collection (from schema)
- 8) Ingest documents (full / dry-run / rebuild)
+ 8) Ingest documents (time period prompt, default: last 7 days)
  9) Search documents (via API)
 10) Rebuild images
 11) Remove containers, keep data

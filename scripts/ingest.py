@@ -16,7 +16,11 @@ already in the state file are skipped. Points of documents that are no
 longer present in documents.json are deleted.
 
 Usage (container):
-  docker compose run --rm scraper scripts/ingest.py [--dry-run] [--rebuild]
+  docker compose run --rm scraper scripts/ingest.py [--start YYYY-MM-DD] [--end YYYY-MM-DD] [--all] [--dry-run] [--rebuild]
+
+Time period: only documents with at least one meeting date inside
+[start, end] are ingested. Defaults to the last 7 days up to today.
+--all disables the time filter (all documents in the export).
 """
 
 from __future__ import annotations
@@ -188,6 +192,11 @@ def save_json(path: str, data) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Ingest documents.json into the Qdrant hybrid collection")
+    today = dt.date.today()
+    parser.add_argument("--start", help="start date YYYY-MM-DD (default: 7 days before --end)")
+    parser.add_argument("--end", help="end date YYYY-MM-DD (default: today)")
+    parser.add_argument("--all", action="store_true",
+                        help="ignore the time period, ingest all documents in the export")
     parser.add_argument("--documents", default=DOCUMENTS_PATH_DEFAULT,
                         help="path to the documents export (JSON)")
     parser.add_argument("--dry-run", action="store_true",
@@ -195,6 +204,16 @@ def main() -> None:
     parser.add_argument("--rebuild", action="store_true",
                         help="reprocess all documents, even already ingested ones")
     args = parser.parse_args()
+
+    if args.all:
+        period = None
+    else:
+        end_date = dt.date.fromisoformat(args.end) if args.end else today
+        start_date = dt.date.fromisoformat(args.start) if args.start else end_date - dt.timedelta(days=6)
+        if start_date > end_date:
+            print("Error: --start is after --end.", file=sys.stderr)
+            sys.exit(1)
+        period = (start_date.isoformat(), end_date.isoformat())
 
     qdrant_url = os.environ.get("QDRANT_URL", "http://localhost:6333").rstrip("/")
     collection = os.environ.get("QDRANT_COLLECTION", "documents")
@@ -216,18 +235,30 @@ def main() -> None:
         sys.exit(1)
 
     # Load the documents export and the ingest state
-    documents = load_json(args.documents, {}).get("documents", [])
+    all_documents = load_json(args.documents, {}).get("documents", [])
     state: dict = load_json(STATE_PATH, {})
-    current_urls = {doc["url"] for doc in documents}
+    current_urls = {doc["url"] for doc in all_documents}
 
-    # Delete points of documents that disappeared from the export
-    stale = [url for url in state if url not in current_urls]
-    if stale:
-        print(f"Deleting {len(stale)} stale document(s) …", file=sys.stderr)
-        for url in stale:
-            if delete_points_by_url(base, url):
-                del state[url]
-        save_json(STATE_PATH, state)
+    # Time period filter (default: last 7 days up to today)
+    if period is None:
+        documents = all_documents
+        print(f"{len(documents)} document(s) in the export (no time filter)")
+    else:
+        documents = [doc for doc in all_documents if in_period(doc, *period)]
+        print(f"Time period {period[0]} to {period[1]}: "
+              f"{len(documents)} of {len(all_documents)} document(s)", file=sys.stderr)
+
+    # Delete points of documents that disappeared from the export.
+    # Skipped while a time filter is active: documents outside the period
+    # are not "stale", they are simply outside the window.
+    if period is None:
+        stale = [url for url in state if url not in current_urls]
+        if stale:
+            print(f"Deleting {len(stale)} stale document(s) …", file=sys.stderr)
+            for url in stale:
+                if delete_points_by_url(base, url):
+                    del state[url]
+            save_json(STATE_PATH, state)
 
     skipped = processed = failed = 0
     total_chunks = 0
@@ -329,8 +360,18 @@ def main() -> None:
         save_json(STATE_PATH, state)
 
     mode = " (dry run)" if args.dry_run else (" (rebuild)" if args.rebuild else "")
-    print(f"\nDone{mode}: processed={processed} skipped={skipped} failed={failed} "
+    period_note = "" if period is None else f" period={period[0]}..{period[1]}"
+    print(f"\nDone{mode}{period_note}: processed={processed} skipped={skipped} failed={failed} "
           f"chunks={total_chunks}", file=sys.stderr)
+
+
+def in_period(doc: dict, start: str, end: str) -> bool:
+    """True if any meeting date of the document is inside [start, end]."""
+    for ctx in doc.get("found_in", []):
+        date = ctx.get("meeting_date")
+        if date and start <= date <= end:
+            return True
+    return False
 
 
 def now_iso() -> str:
