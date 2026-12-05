@@ -159,10 +159,25 @@ language (`BM25_LANGUAGE`, default german) and chunking
 
 ## Production
 
-`.env.prod` contains a production configuration: all host ports are bound to
-`127.0.0.1` only (nothing public) and moved out of common ranges to avoid
-conflicts — Qdrant 16333/16334, API 18000, web 18081, Flenski 18082. Use it
-for every make target:
+`.env.prod.example` is the versioned production configuration: all host
+ports are bound to `127.0.0.1` only (nothing public) and moved out of common
+ranges to avoid conflicts — Qdrant 16333/16334, API 18000, web 18081, Flenski
+18082, MCP 18083. The actual `.env.prod` is never edited by hand and never
+committed: `make env-prod` regenerates it from `.env.prod.example` plus
+`.env.prod.secret` (which holds only `MISTRAL_API_KEY` and exists only on
+the server). `make ENV_FILE=.env.prod up` runs this automatically, so
+port/settings changes just need a commit and push — the next deploy applies
+them, and the server copy can never drift from the repo.
+
+One-time setup on the server (`/opt/flenski`):
+
+```bash
+printf 'MISTRAL_API_KEY=your-key-here\n' > .env.prod.secret
+chmod 600 .env.prod.secret
+make ENV_FILE=.env.prod up
+```
+
+Use the prod env for every make target:
 
 ```bash
 make ENV_FILE=.env.prod up
@@ -181,13 +196,50 @@ It routes:
 | Path       | Service                  | Notes                                                |
 |------------|---------------------------|------------------------------------------------------|
 | `/`        | Flenski chat (UI + /chat) | `127.0.0.1:18082`                                    |
+| `/search`  | Search web UI            | `127.0.0.1:18081`, prefix stripped; `GET /search` redirects to `/search/` (UI page), `POST /search` goes to the API |
 | `/api/...` | Search REST API          | `127.0.0.1:18000`, prefix stripped; `API_ROOT_PATH=/api` (set in `.env.prod`) fixes the OpenAPI docs URLs |
 | `/mcp`     | MCP server (HTTP)        | `127.0.0.1:18083`, streamable HTTP for remote clients |
 
-For the search UI instead, proxy `location /` to `http://127.0.0.1:18081`;
-`/search` and `/health` work same-origin automatically. Qdrant
+The search UI is mounted under `/search`: the prefix is stripped and the
+request goes to the web container, which serves the static files at `/`.
+Because the UI calls its API same-origin (`POST /search`), the exact
+location `/search` splits by method — GET/HEAD redirect to the page at
+`/search/`, everything else is passed to the web container, which proxies
+it to the api service. Qdrant
 (16333/16334) stays internal — expose it via nginx only if you really need
 to, and protect it if you do.
+
+### URLs and endpoints in production
+
+Everything public is served over HTTPS at `https://flenski.hendrikgoebel.de`
+(plain HTTP redirects to HTTPS):
+
+| URL | What it is | Method |
+|-----|------------|--------|
+| `/` | Flenski chat UI (static frontend) | GET |
+| `/chat` | Flenski chat backend (UI calls this) | POST |
+| `/search` | Search web UI (`/search` redirects to `/search/`; `POST /search` is the UI's same-origin API call) | GET/POST |
+| `/api/health` | Search API health check | GET |
+| `/api/search` | Hybrid search (BM25 + vector) | POST |
+| `/api/docs` | Search API Swagger UI | GET |
+| `/api/openapi.json` | Search API OpenAPI schema | GET |
+| `/mcp` | MCP server, streamable HTTP (for MCP clients, not a browser page) | POST |
+
+The `/api` prefix is stripped by nginx before the request reaches the API
+container; `API_ROOT_PATH=/api` (set in `.env.prod`) makes the generated
+docs URLs correct.
+
+Not reachable from outside (bound to `127.0.0.1` on the server — use them
+via SSH port forwarding, e.g. `ssh -L 16333:127.0.0.1:16333 ...`):
+
+| URL | What it is |
+|-----|------------|
+| `http://127.0.0.1:18000` | Search API direct (no `/api` prefix) |
+| `http://127.0.0.1:18081` | Search web UI |
+| `http://127.0.0.1:18082` | Flenski chat UI + backend direct |
+| `http://127.0.0.1:18083/mcp` | MCP server direct |
+| `http://127.0.0.1:16333` | Qdrant REST API and dashboard (`/dashboard`) |
+| `127.0.0.1:16334` | Qdrant gRPC |
 
 ### MCP over HTTP
 

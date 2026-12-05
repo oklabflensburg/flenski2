@@ -5,7 +5,7 @@ API_URL    := http://localhost:8000
 WEB_URL    := http://localhost:8081
 CHAT_URL   := http://localhost:8082
 
-.PHONY: help build up down restart status logs logs-qdrant logs-api scrape collection ingest mcp mcp-test menu clean purge
+.PHONY: help build up down restart status logs logs-qdrant logs-api scrape collection ingest mcp mcp-test env-prod menu clean purge
 
 help: ## Show target names with description
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -25,6 +25,22 @@ up: build ## Start Qdrant, the API, the search frontend and Flenski in the backg
 	@echo "API is running: $(API_URL) (docs at $(API_URL)/docs)"
 	@echo "Search frontend is running: $(WEB_URL)"
 	@echo "Flenski chat is running: $(CHAT_URL)"
+
+# Deploying with the prod env regenerates .env.prod from the versioned
+# template first, so the server copy can never drift from the repo.
+ifeq ($(ENV_FILE),.env.prod)
+up: env-prod
+endif
+
+env-prod: ## Regenerate .env.prod from .env.prod.example + .env.prod.secret (secrets stay off git)
+	@test -f .env.prod.example || { echo "Missing .env.prod.example"; exit 1; }
+	@test -f .env.prod.secret || { echo "Missing .env.prod.secret — create it on the server with MISTRAL_API_KEY=..."; exit 1; }
+	@cat .env.prod.example > .env.prod
+	@echo "" >> .env.prod
+	@echo "# --- server secret (.env.prod.secret) ---" >> .env.prod
+	@cat .env.prod.secret >> .env.prod
+	@chmod 600 .env.prod
+	@echo ".env.prod regenerated from .env.prod.example + .env.prod.secret"
 
 down: ## Stop all containers (data is kept)
 	$(COMPOSE) down
