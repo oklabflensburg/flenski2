@@ -217,6 +217,9 @@ function render(data) {
         : "")
     : "");
   setText("stat-pdfs", fmtNum(pipeline.pdfs_cached));
+  setText("stat-downloaded-pending", fmtNum(pipeline.downloaded_pending));
+  setText("stat-downloaded-pending-meta",
+    `von ${fmtNum(pipeline.downloaded)} heruntergeladenen Dokumenten`);
   setText("stat-pending", fmtNum(pipeline.pending));
   setText("stat-notext", fmtNum(pipeline.no_text));
 

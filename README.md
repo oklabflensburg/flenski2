@@ -69,7 +69,8 @@ documents are embedded; points of removed documents are deleted).
 The API serves a small statistics dashboard at `http://localhost:8000/`
 (JSON API: `GET /stats`). It shows how many documents and chunks are
 indexed and over which meeting dates, the state of the ingest pipeline
-(scraped, cached, still pending), and the tracked requests: every search
+(scraped, downloaded, downloaded-but-not-yet-ingested, still pending),
+and the tracked requests: every search
 (web UI and MCP) and every Flenski chat turn with duration, status and
 Mistral token usage (prompt/completion tokens for chat turns, embedding
 tokens for searches). Ingest runs report their embedding token usage as

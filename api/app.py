@@ -24,6 +24,7 @@ Run locally:
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import os
 import sqlite3
@@ -220,7 +221,17 @@ def index_stats() -> dict:
                 meetings.add(ctx["meeting_title"])
 
     pdf_cache_dir = os.path.join(DATA_DIR, "pdf_cache")
-    pdfs_cached = len(os.listdir(pdf_cache_dir)) if os.path.isdir(pdf_cache_dir) else 0
+    cache_files = set(os.listdir(pdf_cache_dir)) if os.path.isdir(pdf_cache_dir) else set()
+    pdfs_cached = len(cache_files)
+
+    # Map cache files back to export URLs (cache name = sha1(url).pdf, same
+    # scheme as scripts/ingest.py) to see which documents are downloaded
+    # but not ingested yet
+    hash_to_url = {hashlib.sha1(url.encode()).hexdigest() + ".pdf": url
+                   for url in doc_by_url}
+    downloaded_urls = {hash_to_url[name] for name in cache_files
+                       if name in hash_to_url}
+    downloaded_pending = len(downloaded_urls - set(state))
 
     result = {
         "index": {
@@ -240,6 +251,8 @@ def index_stats() -> dict:
             "meetings_scraped": export.get("meeting_count"),
             "documents_scraped": export.get("document_count") or len(documents),
             "pdfs_cached": pdfs_cached,
+            "downloaded": len(downloaded_urls),
+            "downloaded_pending": downloaded_pending,
             "pending": pending,
             "no_text": no_text,
         },
