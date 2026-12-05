@@ -66,7 +66,7 @@ scrape: ## Run the scraper in Docker, writes data/documents.json (ARGS="--start 
 collection: ## (Re)create the Qdrant collection from data/documents.schema.json; deletes existing data
 	$(COMPOSE) run --rm scraper scripts/create_collection.py
 
-ingest: ## Ingest data/documents.json into Qdrant (ARGS="--start 2026-01-01 --end 2026-01-31 --dry-run --rebuild --all"; default period: last 7 days until today)
+ingest: ## Ingest all remaining documents from data/documents.json into Qdrant (ARGS="--dry-run --rebuild")
 	$(COMPOSE) run --rm scraper scripts/ingest.py $(ARGS)
 
 summary: ## Show ingest summary: documents downloaded and stored in Qdrant
