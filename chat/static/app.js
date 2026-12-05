@@ -218,11 +218,18 @@ async function ask(question) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ messages: history }),
     });
-    const data = await response.json();
+    const text = await response.text();
+    let data = null;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      // Nicht-JSON-Antwort (z. B. HTML/Text vom Proxy) — Status als Meldung
+    }
     typing.remove();
 
-    if (!response.ok) {
-      addMessage("assistant", `Entschuldigung, da ist etwas schiefgelaufen: ${data.detail || `HTTP ${response.status}`}`, { error: true });
+    if (!response.ok || !data) {
+      const detail = data?.detail || (text ? text.slice(0, 200) : `HTTP ${response.status}`);
+      addMessage("assistant", `Entschuldigung, da ist etwas schiefgelaufen: ${detail}`, { error: true });
       history.pop(); // Fehlgeschlagene Anfrage nicht im Verlauf behalten
       return;
     }

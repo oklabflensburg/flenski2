@@ -15,6 +15,7 @@ Endpoints:
 from __future__ import annotations
 
 import json
+import logging
 import os
 import sys
 from datetime import datetime
@@ -131,6 +132,21 @@ app = FastAPI(
     version="0.1.0",
 )
 
+log = logging.getLogger("flenski.chat")
+
+
+async def mistral_complete(client: Mistral, **kwargs: Any):
+    """Run a Mistral chat completion; surface API errors as a JSON 502
+    instead of an unhandled 500 (plain text, unparseable for the frontend)."""
+    try:
+        return await run_in_threadpool(client.chat.complete, **kwargs)
+    except Exception as err:
+        log.exception("Mistral chat completion failed")
+        raise HTTPException(
+            status_code=502,
+            detail=f"Mistral-API-Fehler: {str(err)[:500]}",
+        ) from err
+
 
 class ChatMessage(BaseModel):
     role: str = Field(pattern="^(user|assistant)$")
@@ -196,8 +212,8 @@ async def chat(request: ChatRequest) -> dict:
     searches: list[dict[str, Any]] = []
 
     for round_index in range(MAX_TOOL_ROUNDS):
-        response = await run_in_threadpool(
-            client.chat.complete, model=CHAT_MODEL, messages=messages,
+        response = await mistral_complete(
+            client, model=CHAT_MODEL, messages=messages,
             tools=[SEARCH_TOOL])
         message = response.choices[0].message
         tool_calls = getattr(message, "tool_calls", None)
@@ -252,8 +268,8 @@ async def chat(request: ChatRequest) -> dict:
                              "name": tc.function.name, "content": result_text})
 
     # Tool budget exhausted: ask for the final answer without tools
-    response = await run_in_threadpool(
-        client.chat.complete, model=CHAT_MODEL, messages=messages)
+    response = await mistral_complete(client, model=CHAT_MODEL,
+                                      messages=messages)
     return {"answer": response.choices[0].message.content or "",
             "sources": list(sources.values()),
             "searches": searches}
