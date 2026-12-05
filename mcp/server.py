@@ -147,8 +147,17 @@ h1 { font-size: 1.6rem; } h2 { font-size: 1.2rem; margin-top: 2rem; }
 code, pre { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
 pre { background: #f4f4f8; border-radius: 8px; padding: 0.9rem; overflow-x: auto;
       font-size: 0.85rem; }
+.auth { background: #fff7e0; border: 1px solid #e8b93c; border-radius: 8px;
+        padding: 0.9rem 1rem; }
 .muted { color: #666; }
 """
+
+FAVICON = ("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' "
+           "viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' "
+           "fill='%231a1a2e'/%3E%3Crect x='3.5' y='6.5' width='9' "
+           "height='6.5' rx='1' fill='%23e8b93c'/%3E%3Cpath d='M5.5 6.5V5a2.5 "
+           "2.5 0 0 1 5 0v1.5' fill='none' stroke='%23e8b93c' "
+           "stroke-width='1.5'/%3E%3C/svg%3E")
 
 
 def client_manual_html(endpoint_url: str) -> str:
@@ -174,14 +183,42 @@ def client_manual_html(endpoint_url: str) -> str:
         '"params":{"protocolVersion":"2025-03-26","capabilities":{},'
         '"clientInfo":{"name":"curl","version":"0"}}}\''
     )
+    token_required = bool(MCP_AUTH_TOKEN)
+    title = "Ratsinfo Search MCP Server"
+    if token_required:
+        title += " — Bearer token required"
+    if token_required:
+        auth_html = f"""
+<h2>Authentication</h2>
+<p class="auth">This MCP endpoint requires a <strong>bearer token</strong>
+(the server's <code>MCP_AUTH_TOKEN</code>): requests must send
+<code>Authorization: Bearer &lt;token&gt;</code>. MCP clients react to the
+<code>401</code> challenge by asking for a token &mdash; paste the token
+value there, or configure the header directly in your client's server
+entry.</p>
+<p>The rest of this site (chat, search UI, statistics) is behind HTTP basic
+auth. The MCP endpoint is exempt from that and uses the bearer token
+instead &mdash; do <em>not</em> enter a basic-auth username/password when
+your client asks for a token.</p>
+"""
+    else:
+        auth_html = """
+<h2>Authentication</h2>
+<p>Token auth is currently disabled (no <code>MCP_AUTH_TOKEN</code> set).
+In production this endpoint requires a bearer token
+(<code>Authorization: Bearer &lt;token&gt;</code>): clients prompt for it
+after the <code>401</code> challenge.</p>
+"""
     return f"""<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Ratsinfo Search MCP Server</title>
+<head><meta charset="utf-8"><title>{title}</title>
+<link rel="icon" href="{FAVICON}">
 <style>{MANUAL_STYLE}</style></head>
 <body>
 <h1>Ratsinfo Search &mdash; MCP Server</h1>
 <p>Model Context Protocol server exposing search over the council meeting
 documents (Ratsinformationssystem) of the city of Flensburg.</p>
+{auth_html}
 
 <h2>Tools</h2>
 <ul>
