@@ -5,6 +5,10 @@
 .env.prod
 .env.prod.secret
 
+# Production marker: makes PROD the default for make on the server
+# (created there with `touch .prod`, never committed)
+.prod
+
 # Python
 __pycache__/
 *.pyc

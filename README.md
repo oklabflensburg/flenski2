@@ -205,6 +205,11 @@ make PROD=1 scrape
 make PROD=1 ingest
 ```
 
+Safety net: create the marker file `touch .prod` on the server once.
+Make then applies the production override by default, so a bare
+`make up`/`make collection`/`make ingest` cannot accidentally recreate
+containers with public dev ports (`PROD=0` still forces dev).
+
 The search UI calls the API same-origin (the web container proxies
 `/search`, `/health`, `/docs`, `/openapi.json` to the api service), so the
 stack works unchanged behind a host nginx.
