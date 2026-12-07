@@ -1,5 +1,6 @@
 /* Ratsinfo Flensburg – Statistik-Dashboard.
-   Lädt GET /stats und rendert Index-, Pipeline- und Anfrage-Statistiken. */
+   Lädt GET /stats und GET /stats/queries und rendert Index-, Pipeline-
+   und Anfrage-Statistiken (Anfragetabelle mit Pagination). */
 
 "use strict";
 
@@ -135,14 +136,12 @@ function renderRequests(requests) {
     }),
     values: [day.search, day.chat],
   })), { twoBars: true });
+}
 
-  const tbody = $("recent-rows");
-  tbody.textContent = "";
-  const recent = requests.recent || [];
-  if (!recent.length) {
-    tbody.innerHTML = '<tr><td colspan="8" class="empty">Noch keine Anfragen erfasst.</td></tr>';
-    return;
-  }
+/* --- Paginated request table: all tracked queries, not just the latest --- */
+const queriesState = { page: 1, perPage: 25, pages: 1 };
+
+function requestRow(req) {
   const td = (value, className) => {
     const el = document.createElement("td");
     el.textContent = value;
@@ -157,35 +156,85 @@ function renderRequests(requests) {
     el.append(chip);
     return el;
   };
-  for (const req of recent) {
-    const isChat = req.kind === "chat";
-    const isSearch = req.kind === "search";
-    const ok = req.status !== null && req.status !== undefined && req.status < 400;
-    const results = req.results === null || req.results === undefined
-      ? "–"
-      : (isChat ? `${nf.format(req.results)} Suchen` : nf.format(req.results));
-    const tokens = (req.tokens_prompt || 0) + (req.tokens_completion || 0);
-    const tokensTd = td(tokens ? nf.format(tokens) : "–", "num");
-    if (tokens) {
-      tokensTd.title = `Eingabe: ${nf.format(req.tokens_prompt || 0)}` +
-        ` · Ausgabe: ${nf.format(req.tokens_completion || 0)}`;
+  const isChat = req.kind === "chat";
+  const isSearch = req.kind === "search";
+  const ok = req.status !== null && req.status !== undefined && req.status < 400;
+  const results = req.results === null || req.results === undefined
+    ? "–"
+    : (isChat ? `${nf.format(req.results)} Suchen` : nf.format(req.results));
+  const tokens = (req.tokens_prompt || 0) + (req.tokens_completion || 0);
+  const tokensTd = td(tokens ? nf.format(tokens) : "–", "num");
+  if (tokens) {
+    tokensTd.title = `Eingabe: ${nf.format(req.tokens_prompt || 0)}` +
+      ` · Ausgabe: ${nf.format(req.tokens_completion || 0)}`;
+  }
+  const typeChip = isChat ? ["Chat", "chat"]
+    : isSearch ? ["Suche", "search"] : ["Ingest", "ingest"];
+  const row = document.createElement("tr");
+  row.append(
+    td(fmtDateTime(req.ts)),
+    chipTd(typeChip[0], typeChip[1]),
+    td(isChat ? "Chat" : isSearch ? (req.client === "web" ? "Web-UI" : "MCP") : "Ingest"),
+    td(isSearch ? `${req.query || "–"}${req.mode ? ` (${req.mode})` : ""}` : (req.query || "–")),
+    td(results, "num"),
+    tokensTd,
+    td(fmtDuration(req.duration_ms), "num"),
+    chipTd(String(req.status ?? "–"), ok ? "ok" : "err"),
+  );
+  return row;
+}
+
+function renderPager(data) {
+  const { total, page, pages, per_page } = data;
+  $("pager-info").textContent = total
+    ? `Seite ${nf.format(page)} von ${nf.format(pages)} · ${nf.format(total)} Anfragen`
+    : "Keine Anfragen erfasst";
+  $("pager-first").disabled = page <= 1;
+  $("pager-prev").disabled = page <= 1;
+  $("pager-next").disabled = page >= pages;
+}
+
+async function loadQueries() {
+  try {
+    const params = new URLSearchParams({
+      page: queriesState.page, per_page: queriesState.perPage,
+    });
+    const response = await fetch(`stats/queries?${params}`,
+      { headers: { "Accept": "application/json" } });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = await response.json();
+    // Entries are pruned after 90 days: clamp the page if it shrank away
+    if (data.page > data.pages) {
+      queriesState.page = data.pages;
+      return loadQueries();
     }
-    const typeChip = isChat ? ["Chat", "chat"]
-      : isSearch ? ["Suche", "search"] : ["Ingest", "ingest"];
-    const row = document.createElement("tr");
-    row.append(
-      td(fmtDateTime(req.ts)),
-      chipTd(typeChip[0], typeChip[1]),
-      td(isChat ? "Chat" : isSearch ? (req.client === "web" ? "Web-UI" : "MCP") : "Ingest"),
-      td(isSearch ? `${req.query || "–"}${req.mode ? ` (${req.mode})` : ""}` : (req.query || "–")),
-      td(results, "num"),
-      tokensTd,
-      td(fmtDuration(req.duration_ms), "num"),
-      chipTd(String(req.status ?? "–"), ok ? "ok" : "err"),
-    );
-    tbody.append(row);
+    queriesState.page = data.page;
+    queriesState.pages = data.pages;
+    const tbody = $("recent-rows");
+    tbody.textContent = "";
+    if (!data.requests.length) {
+      tbody.innerHTML = '<tr><td colspan="8" class="empty">Noch keine Anfragen erfasst.</td></tr>';
+    }
+    for (const req of data.requests) tbody.append(requestRow(req));
+    renderPager(data);
+  } catch (err) {
+    $("pager-info").textContent = "Anfragen nicht verfügbar";
   }
 }
+
+function goToPage(page) {
+  queriesState.page = Math.min(Math.max(page, 1), queriesState.pages || 1);
+  loadQueries();
+}
+
+$("pager-first").addEventListener("click", () => goToPage(1));
+$("pager-prev").addEventListener("click", () => goToPage(queriesState.page - 1));
+$("pager-next").addEventListener("click", () => goToPage(queriesState.page + 1));
+$("pager-perpage").addEventListener("change", (event) => {
+  queriesState.perPage = Number(event.target.value);
+  queriesState.page = 1;
+  loadQueries();
+});
 
 function render(data) {
   const index = data.index || {};
@@ -286,11 +335,14 @@ async function refresh() {
     const response = await fetch("stats", { headers: { "Accept": "application/json" } });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     render(await response.json());
+    $("connection").textContent = "";
+    $("connection").classList.remove("error");
   } catch (err) {
     const conn = $("connection");
     conn.textContent = "Statistik nicht erreichbar";
     conn.classList.add("error");
   }
+  loadQueries();  // keep the current page of the request table up to date
 }
 
 $("refresh").addEventListener("click", refresh);

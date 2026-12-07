@@ -28,7 +28,7 @@ scrape.py ──▶ data/documents.json ──▶ scripts/ingest.py ──▶ Qd
   `data/ingest_state.json`).
 - `api/` – FastAPI: `POST /search` (hybrid/lexical/semantic modes, filters,
   recency boost), `/health`, `/stats` dashboard. Request tracking in
-  `api/tracking.py`, SQLite at `data/stats.db` (pruned after 90 days; chat
+  `api/stats/tracking.py`, SQLite at `data/stats.db` (pruned after 90 days; chat
   questions are never stored).
 - `web/` – static German search UI served by nginx, proxies the API.
 - `chat/` – Flenski backend: spawns the MCP server per request, exposes

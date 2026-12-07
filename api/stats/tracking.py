@@ -180,3 +180,33 @@ def request_stats(db_path: str) -> dict:
         "per_day": per_day,
         "recent": recent,
     }
+
+
+def list_requests(db_path: str, *, page: int = 1, per_page: int = 25) -> dict:
+    """One page of the full request log, newest first, for the dashboard's
+    paginated request table. Unlike request_stats() this returns every
+    stored request (within the retention window), not just a summary."""
+    page = max(page, 1)
+    per_page = max(1, min(per_page, 200))
+    with closing(connect(db_path)) as conn:
+        total = conn.execute("SELECT COUNT(*) FROM requests").fetchone()[0]
+        rows = list(conn.execute(
+            "SELECT ts, kind, client, status, duration_ms, query, mode, results, "
+            "tokens_prompt, tokens_completion "
+            "FROM requests ORDER BY id DESC LIMIT ? OFFSET ?",
+            (per_page, (page - 1) * per_page)))
+    requests = [
+        {"ts": ts, "kind": kind, "client": client, "status": status,
+         "duration_ms": duration_ms, "query": query, "mode": mode,
+         "results": results, "tokens_prompt": tokens_prompt,
+         "tokens_completion": tokens_completion}
+        for ts, kind, client, status, duration_ms, query, mode, results,
+            tokens_prompt, tokens_completion in rows
+    ]
+    return {
+        "total": total,
+        "page": page,
+        "per_page": per_page,
+        "pages": max((total + per_page - 1) // per_page, 1),
+        "requests": requests,
+    }

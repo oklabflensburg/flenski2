@@ -198,6 +198,38 @@ td.empty { color: var(--muted); text-align: center; padding: 1rem 0; }
   border-bottom: none;
 }
 
+/* --- Pager (request table) --- */
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-top: 0.6rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+  flex-wrap: wrap;
+}
+
+.pager-btn {
+  font: inherit;
+  color: var(--accent);
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.15rem 0.6rem;
+  cursor: pointer;
+}
+.pager-btn:hover:not(:disabled) { background: var(--accent-soft); }
+.pager-btn:disabled { color: var(--muted); opacity: 0.5; cursor: default; }
+
+.pager-info { flex: 1; text-align: center; }
+
+.pager-size { cursor: pointer; margin-left: auto; }
+.pager-size select {
+  font: inherit;
+  color: var(--ink);
+  margin-left: 0.25rem;
+}
+
 .dist td:first-child { color: var(--ink); }
 .dist td:last-child { color: var(--muted); }
 
