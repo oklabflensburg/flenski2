@@ -62,7 +62,10 @@ Then:
 - Qdrant dashboard: http://localhost:6333/dashboard
 
 Typical refresh cycle: `make scrape && make ingest` (incremental – only new
-documents are embedded; points of removed documents are deleted).
+documents are embedded; data accumulates across runs, points are never
+deleted). Multiple runs with different date ranges add up: documents from
+earlier exports stay indexed because the ingest tracks processed URLs in
+`data/ingest_state.json`, not the current export.
 
 Additional documents can be pulled in from the site's full-text search
 (Recherche): `make recherche ARGS="--terms twedtinger"` scrapes all PDF
@@ -101,7 +104,6 @@ is reachable at `https://flenski.hendrikgoebel.de/stats/`
 | `make collection`     | (Re)create the Qdrant collection. Deletes existing data (warning) |
 | `make reset`          | WARNING: delete the Qdrant collection and all pipeline files: `documents.json`, PDF cache, fastembed cache, ingest state |
 | `make ingest`         | Index documents. `ARGS="--dry-run"` or `ARGS="--rebuild"`         |
-| `make stats`          | Statistics from the API as JSON (dashboard: `API_URL/`)         |
 | `make menu`           | Interactive management menu (alternative to the targets)          |
 | `make mcp-test`       | Test the MCP server (list tools, health check, search)            |
 | `make mcp`            | Print MCP registration snippets for MCP clients                   |

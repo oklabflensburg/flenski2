@@ -18,8 +18,10 @@ For every unique PDF document in the documents export:
   6. Upsert one point per chunk with a stable uuid5 ID.
 
 Incremental: data/ingest_state.json tracks ingested URLs. Documents
-already in the state file are skipped. Points of documents that are no
-longer present in documents.json are deleted.
+already in the state file are skipped, so multiple runs with different
+documents.json exports (e.g. different date ranges) accumulate in the
+collection. The ingest never deletes existing points; only --rebuild
+replaces the points of the documents it reprocesses.
 
 At the end of a run, its token usage (Mistral embeddings) is reported to
 the statistics endpoint of the API (POST /stats/track), so the ingest
@@ -328,23 +330,15 @@ def main() -> None:
               file=sys.stderr)
         sys.exit(1)
 
-    # Load the documents export and the ingest state
+    # Load the documents export and the ingest state. The export is not the
+    # source of truth for the collection: documents from earlier runs
+    # (other date ranges, recherche exports) stay indexed, so runs add up.
     all_documents = load_json(args.documents, {}).get("documents", [])
     state: dict = load_json(STATE_PATH, {})
-    current_urls = {doc["url"] for doc in all_documents}
 
     # All documents in the export; already-ingested ones are skipped below
     documents = all_documents
     print(f"{len(documents)} document(s) in the export")
-
-    # Delete points of documents that disappeared from the export
-    stale = [url for url in state if url not in current_urls]
-    if stale:
-        print(f"Deleting {len(stale)} stale document(s) …", file=sys.stderr)
-        for url in stale:
-            if delete_points_by_url(base, url):
-                del state[url]
-        save_json(STATE_PATH, state)
 
     skipped = processed = failed = too_large = 0
     total_chunks = 0

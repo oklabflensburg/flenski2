@@ -16,17 +16,9 @@ and make are available).
 from __future__ import annotations
 
 import datetime as dt
-import json
 import os
 import subprocess
 import sys
-import urllib.error
-import urllib.request
-
-# Accepts plain ports ("8000") and bind specs ("127.0.0.1:18000")
-_raw_port = os.environ.get("API_PORT", "8000")
-API_PORT = _raw_port.rsplit(":", 1)[-1]
-API_URL = f"http://localhost:{API_PORT}"
 
 
 # ---------------------------------------------------------------------------
@@ -127,45 +119,6 @@ def action_logs() -> None:
         print("  Invalid choice.")
 
 
-def action_search() -> None:
-    print("\nSearch the ingested documents (via the API)")
-    query = ask("  Query")
-    if not query:
-        return
-    mode = ask("  Mode (hybrid/lexical/semantic)", "hybrid")
-    if mode not in ("hybrid", "lexical", "semantic"):
-        mode = "hybrid"
-    try:
-        limit = int(ask("  Number of hits", "5"))
-    except ValueError:
-        limit = 5
-    boost = ask("  Recency boost (0.0-1.0)", "0")
-    try:
-        boost_value = max(0.0, min(1.0, float(boost.replace(",", "."))))
-    except ValueError:
-        boost_value = 0.0
-
-    body = json.dumps({"query": query, "limit": limit, "mode": mode,
-                       "recency_boost": boost_value}).encode()
-    req = urllib.request.Request(f"{API_URL}/search", data=body,
-                                 headers={"Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=60) as resp:
-            data = json.loads(resp.read())
-    except (urllib.error.URLError, json.JSONDecodeError) as err:
-        print(f"  API error: {err}")
-        return
-    if data.get("count", 0) == 0:
-        print("  No hits.")
-        return
-    for hit in data["results"]:
-        ctx = (hit.get("found_in") or [{}])[0]
-        print(f"\n  [{hit.get('score'):.3f}] {hit.get('title')}")
-        print(f"  {hit.get('type')} | {ctx.get('committee')} | {ctx.get('meeting_date')}")
-        snippet = (hit.get("text") or "").replace("\n", " ")
-        print(f"  {snippet[:200]}…")
-
-
 def action_reset() -> None:
     print("\nWARNING: this deletes the Qdrant collection AND removes all")
     print("         pipeline files: data/documents.json, data/pdf_cache/,")
@@ -202,11 +155,9 @@ MENU = """
  8) Create Qdrant collection (from schema)
  9) Reset: delete collection and all pipeline files   (destructive!)
 10) Ingest documents (all remaining, no time period)
-11) Search documents (via API)
-12) Show statistics (from the API)
-13) Rebuild images
-14) Remove containers, keep data
-15) Remove containers AND data   (destructive!)
+11) Rebuild images
+12) Remove containers, keep data
+13) Remove containers AND data   (destructive!)
  0) Exit
 """
 
@@ -221,11 +172,9 @@ ACTIONS = {
     "8": lambda: make("collection"),
     "9": action_reset,
     "10": action_ingest,
-    "11": action_search,
-    "12": lambda: make("stats"),
-    "13": lambda: make("build"),
-    "14": lambda: make("clean"),
-    "15": action_purge,
+    "11": lambda: make("build"),
+    "12": lambda: make("clean"),
+    "13": action_purge,
 }
 
 
