@@ -23,6 +23,11 @@ documents.json exports (e.g. different date ranges) accumulate in the
 collection. The ingest never deletes existing points; only --rebuild
 replaces the points of the documents it reprocesses.
 
+Single runner: a lock file (data/ingest.lock) ensures only one ingest
+runs at a time; a second concurrent run refuses to start (concurrent
+runs corrupt the shared ingest_state.json and PDF cache). This makes
+overlapping cron and manual runs safe.
+
 At the end of a run, its token usage (Mistral embeddings) is reported to
 the statistics endpoint of the API (POST /stats/track), so the ingest
 shows up in the statistics dashboard.
@@ -37,11 +42,13 @@ ingest state are processed; --rebuild reprocesses all of them.
 from __future__ import annotations
 
 import argparse
+import atexit
 import datetime as dt
 import hashlib
 import json
 import os
 import re
+import signal
 import sys
 import time
 import urllib.request
@@ -55,6 +62,8 @@ DOCUMENTS_PATH_DEFAULT = "data/documents.json"
 PDF_CACHE_DIR = "data/pdf_cache"
 PDF_CACHE_LARGE_DIR = os.path.join(PDF_CACHE_DIR, "large")  # oversized PDFs, not ingested
 STATE_PATH = "data/ingest_state.json"
+LOCK_PATH = "data/ingest.lock"
+STALE_LOCK_HOURS = 24      # a lock from a crashed/killed run is replaced after this
 FASTEMBED_CACHE_DIR = "data/.cache/fastembed"
 
 USER_AGENT = "FlensburgRatsinfoScraper/1.0 (+local analysis)"
@@ -289,6 +298,52 @@ def save_json(path: str, data) -> None:
     os.replace(tmp_path, path)
 
 
+def acquire_lock() -> bool:
+    """Try to become the only running ingest.
+
+    Creates data/ingest.lock exclusively. While the lock exists, another
+    ingest refuses to start (it prints who holds the lock). A lock older
+    than STALE_LOCK_HOURS counts as stale (run was killed or crashed)
+    and is replaced with a warning. The lock is released on exit; a hard
+    kill (SIGKILL, host crash) leaves it behind for the stale check.
+    """
+    def create() -> bool:
+        try:
+            fd = os.open(LOCK_PATH, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+        except FileExistsError:
+            return False
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(f"started {now_iso()} pid {os.getpid()}\n")
+        return True
+
+    if create():
+        return True
+    age_hours = (time.time() - os.stat(LOCK_PATH).st_mtime) / 3600
+    if age_hours < STALE_LOCK_HOURS:
+        with open(LOCK_PATH, encoding="utf-8") as fh:
+            holder = fh.read().strip()
+        print(f"Error: another ingest is already running "
+              f"({holder or LOCK_PATH}); not starting.", file=sys.stderr)
+        print("If this is wrong, remove the lock file: " + LOCK_PATH,
+              file=sys.stderr)
+        return False
+    print(f"Warning: replacing stale lock {LOCK_PATH} "
+          f"(age {age_hours:.1f} h).", file=sys.stderr)
+    try:
+        os.remove(LOCK_PATH)
+    except OSError as err:
+        print(f"Error: cannot remove stale lock: {err}", file=sys.stderr)
+        return False
+    return create()
+
+
+def release_lock() -> None:
+    try:
+        os.remove(LOCK_PATH)
+    except OSError:
+        pass
+
+
 # ---------------------------------------------------------------------------
 # Main program
 # ---------------------------------------------------------------------------
@@ -304,6 +359,14 @@ def main() -> None:
     parser.add_argument("--rebuild", action="store_true",
                         help="reprocess all documents, even already ingested ones")
     args = parser.parse_args()
+
+    # Single runner: refuse to start while another ingest is running
+    # (cron or manual). The lock is released on exit; SIGTERM (docker
+    # stop) also exits cleanly so a stopped run leaves no lock behind.
+    if not acquire_lock():
+        sys.exit(1)
+    atexit.register(release_lock)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
 
     qdrant_url = os.environ.get("QDRANT_URL", "http://localhost:6333").rstrip("/")
     collection = os.environ.get("QDRANT_COLLECTION", "documents")

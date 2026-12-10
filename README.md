@@ -74,6 +74,23 @@ documents of a search query and merges them into `data/documents.json`
 Note that `make scrape` rewrites `data/documents.json` with the calendar
 export only – re-run `make recherche` afterwards.
 
+### Automatic refresh (cron)
+
+`scripts/cron_refresh.sh` runs the whole refresh cycle unattended: it
+scrapes a window of the last 14 days (`cron_refresh.sh 30` for a longer
+window, so documents published late for a meeting are still found) and
+ingests everything new. On the server, run it daily as the deploy user:
+
+```cron
+30 4 * * * cd /opt/flenski && ./scripts/cron_refresh.sh >> cron.log 2>&1
+```
+
+Only one ingest can run at a time: the ingest takes a lock file
+(`data/ingest.lock`) and a second run — cron or manual — refuses to
+start while one is running, so overlapping runs are safe. Skipped
+documents are picked up by the next run. A lock left behind by a
+killed run is replaced automatically after 24 hours.
+
 ## Statistics dashboard
 
 The API serves a small statistics dashboard at `http://localhost:8000/`
@@ -174,6 +191,7 @@ and are not ingested).
 ├── scrape_recherche.py        # search-query (Recherche) PDF scraper, merges into the export
 ├── scripts/
 │   ├── create_collection.py   # Qdrant collection from the schema
+│   ├── cron_refresh.sh        # cron entry point: scrape + ingest (single-runner lock)
 │   ├── delete_collection.py   # delete the Qdrant collection
 │   └── ingest.py              # download, extract, chunk, embed, upsert
 ├── api/                       # FastAPI: /health, /search
