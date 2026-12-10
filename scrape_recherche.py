@@ -21,10 +21,11 @@ Results are MERGED into data/documents.json (the export of scrape.py):
     found_in context (scope "recherche"); documents and contexts are
     never removed or overwritten.
   - unknown URLs are appended as new documents.
-The merge keeps the collection consistent: scripts/ingest.py deletes the
-points of documents that are no longer part of the export, so writing a
-recherche-only export would wipe the calendar documents. After the merge,
-`make ingest` indexes the new documents incrementally.
+The ingest is purely additive (it never deletes points), so `make
+ingest` afterwards simply indexes the new documents on top of what is
+already in the collection. Note that `make scrape` rewrites the export
+with the calendar data only - recherche documents then vanish from
+documents.json but stay indexed in Qdrant.
 
 Usage:
   python3 scrape_recherche.py --terms <search terms> [--out data/documents.json] [--dry-run]
