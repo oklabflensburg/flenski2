@@ -2,8 +2,19 @@
 
 Single responsibility: join the scraper export (documents.json) and the
 ingest state (ingest_state.json) by document URL into the dashboard's
-index/pipeline numbers. Cached by the mtime of the two source files -
-the scraper and the ingest update exactly those.
+pipeline numbers, and serve the index numbers from the collection cache
+built by scripts/build_index_stats.py.
+
+The index cache is the source of truth for the indexed documents: since
+ingests accumulate across exports (several scrape runs with different
+date ranges), the current export no longer knows what is indexed - only
+the Qdrant collection does. The ingest rebuilds the cache at the end of
+every run; while it is missing (fresh pipeline) the index numbers fall
+back to the export/state join, which then only covers the current
+export.
+
+Cached by the mtime of the source files - the scraper and the ingest
+update exactly those.
 """
 
 from __future__ import annotations
@@ -37,21 +48,32 @@ class IndexStats:
     cache (GET /stats adds the live Qdrant numbers to it)."""
 
     def __init__(self, documents_path: Path, ingest_state_path: Path,
-                 pdf_cache_dir: Path) -> None:
+                 pdf_cache_dir: Path, index_cache_path: Path) -> None:
         self._documents_path = documents_path
         self._ingest_state_path = ingest_state_path
         self._pdf_cache_dir = pdf_cache_dir
+        self._index_cache_path = index_cache_path
         self._cache: dict | None = None
         self._cache_key: tuple | None = None
 
     def stats(self) -> dict:
         cache_key = (_file_mtime(self._documents_path),
-                     _file_mtime(self._ingest_state_path))
+                     _file_mtime(self._ingest_state_path),
+                     _file_mtime(self._index_cache_path))
         if self._cache is not None and cache_key == self._cache_key:
             return copy.deepcopy(self._cache)
         result = self._compute()
         self._cache, self._cache_key = result, cache_key
         return copy.deepcopy(result)
+
+    def _index_from_cache(self) -> dict | None:
+        """The index section built from the collection by
+        scripts/build_index_stats.py, or None when no cache exists
+        (fresh pipeline - the caller falls back to the export join)."""
+        cache = _load_json_file(self._index_cache_path)
+        if isinstance(cache, dict) and isinstance(cache.get("index"), dict):
+            return cache["index"]
+        return None
 
     def _compute(self) -> dict:
         export = _load_json_file(self._documents_path) or {}
@@ -106,7 +128,7 @@ class IndexStats:
         downloaded_pending = len(downloaded_urls - set(state))
 
         return {
-            "index": {
+            "index": self._index_from_cache() or {
                 "documents": len(ingested_urls),
                 "chunks": chunks,
                 "meetings": len(meetings),

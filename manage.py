@@ -122,7 +122,7 @@ def action_logs() -> None:
 def action_reset() -> None:
     print("\nWARNING: this deletes the Qdrant collection AND removes all")
     print("         pipeline files: data/documents.json, data/pdf_cache/,")
-    print("         data/.cache/, data/ingest_state.json")
+    print("         data/.cache/, data/ingest_state.json, data/index_stats.json")
     if confirm("  Delete the collection and clear all pipeline files?"):
         make("reset")
     else:

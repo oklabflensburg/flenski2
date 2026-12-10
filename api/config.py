@@ -53,5 +53,9 @@ class Settings:
         return self.data_dir / "ingest_state.json"
 
     @property
+    def index_cache_path(self) -> Path:
+        return self.data_dir / "index_stats.json"
+
+    @property
     def pdf_cache_dir(self) -> Path:
         return self.data_dir / "pdf_cache"

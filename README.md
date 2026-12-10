@@ -105,7 +105,12 @@ well (shown in the pipeline section and in the request log). The request
 log lives in `data/stats.db` (SQLite, entries are pruned after 90 days);
 chat questions themselves are never stored. In production the dashboard
 is reachable at `https://flenski.hendrikgoebel.de/stats/`
-(JSON there: `/api/stats`).
+(JSON there: `/api/stats`). The index numbers (documents, chunks,
+period, months, types, committees) come from a cache file
+(`data/index_stats.json`) that the ingest rebuilds from the Qdrant
+collection at the end of every run — since ingests accumulate across
+exports, only the collection knows what is indexed. Rebuild it manually
+with `make index-stats`.
 
 ## Make targets
 
@@ -121,6 +126,7 @@ is reachable at `https://flenski.hendrikgoebel.de/stats/`
 | `make collection`     | (Re)create the Qdrant collection. Deletes existing data (warning) |
 | `make reset`          | WARNING: delete the Qdrant collection and all pipeline files: `documents.json`, PDF cache, fastembed cache, ingest state |
 | `make ingest`         | Index documents. `ARGS="--dry-run"` or `ARGS="--rebuild"`         |
+| `make index-stats`    | Rebuild the index statistics cache from the Qdrant collection    |
 | `make menu`           | Interactive management menu (alternative to the targets)          |
 | `make mcp-test`       | Test the MCP server (list tools, health check, search)            |
 | `make mcp`            | Print MCP registration snippets for MCP clients                   |
@@ -190,6 +196,7 @@ and are not ingested).
 ├── scrape.py                  # meeting + PDF link scraper
 ├── scrape_recherche.py        # search-query (Recherche) PDF scraper, merges into the export
 ├── scripts/
+│   ├── build_index_stats.py   # index statistics cache from the Qdrant collection
 │   ├── create_collection.py   # Qdrant collection from the schema
 │   ├── cron_refresh.sh        # cron entry point: scrape + ingest (single-runner lock)
 │   ├── delete_collection.py   # delete the Qdrant collection

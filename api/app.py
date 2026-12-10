@@ -90,6 +90,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         documents_path=settings.documents_path,
         ingest_state_path=settings.ingest_state_path,
         pdf_cache_dir=settings.pdf_cache_dir,
+        index_cache_path=settings.index_cache_path,
     )
 
     app.include_router(create_health_router(qdrant))

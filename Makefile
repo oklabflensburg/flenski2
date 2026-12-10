@@ -19,7 +19,7 @@ API_URL    := http://localhost:8000
 WEB_URL    := http://localhost:8081
 CHAT_URL   := http://localhost:8082
 
-.PHONY: help build up down restart status logs logs-qdrant logs-api scrape recherche collection reset ingest mcp mcp-test menu clean purge
+.PHONY: help build up down restart status logs logs-qdrant logs-api scrape recherche collection reset ingest index-stats mcp mcp-test menu clean purge
 
 help: ## Show target names with description
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -74,13 +74,16 @@ recherche: ## Scrape the documents of a recherche query and merge them into data
 collection: ## (Re)create the Qdrant collection from data/documents.schema.json; deletes existing data
 	$(COMPOSE) run --rm scraper scripts/create_collection.py
 
-reset: ## WARNING: delete the Qdrant collection and all pipeline files (documents.json, PDF cache, fastembed cache, ingest state)
+reset: ## WARNING: delete the Qdrant collection and all pipeline files (documents.json, PDF cache, fastembed cache, ingest state, index stats cache)
 	$(COMPOSE) run --rm scraper scripts/delete_collection.py --yes
-	$(COMPOSE) run --rm scraper -c "import os, shutil; [shutil.rmtree(p, ignore_errors=True) for p in ('data/pdf_cache', 'data/.cache')]; [os.remove(p) for p in ('data/documents.json', 'data/ingest_state.json') if os.path.exists(p)]"
+	$(COMPOSE) run --rm scraper -c "import os, shutil; [shutil.rmtree(p, ignore_errors=True) for p in ('data/pdf_cache', 'data/.cache')]; [os.remove(p) for p in ('data/documents.json', 'data/ingest_state.json', 'data/index_stats.json') if os.path.exists(p)]"
 	@echo "Done. Rebuild from scratch with: make collection && make scrape && make ingest"
 
 ingest: ## Ingest all remaining documents from data/documents.json into Qdrant (ARGS="--dry-run --rebuild")
 	$(COMPOSE) run --rm scraper scripts/ingest.py $(ARGS)
+
+index-stats: ## Rebuild the index statistics cache (data/index_stats.json) from the Qdrant collection
+	$(COMPOSE) run --rm scraper scripts/build_index_stats.py
 
 mcp-test: ## Test the MCP server (stdio): list tools, health check, run a search
 	$(COMPOSE) run --rm -T mcp python test_client.py

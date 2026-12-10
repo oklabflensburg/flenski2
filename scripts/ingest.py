@@ -49,6 +49,7 @@ import json
 import os
 import re
 import signal
+import subprocess
 import sys
 import time
 import urllib.request
@@ -538,6 +539,17 @@ def main() -> None:
         report_ingest_stats(processed, failed, total_chunks, usage["prompt"],
                              round((time.perf_counter() - start) * 1000),
                              args.rebuild)
+
+    # Rebuild the index statistics cache from the collection so the
+    # dashboard reflects everything indexed (documents from earlier
+    # exports included). Best effort: a failure here never fails the
+    # ingest; the next run rebuilds the cache again.
+    if not args.dry_run and processed:
+        rebuild = subprocess.run(
+            [sys.executable, "scripts/build_index_stats.py"], check=False)
+        if rebuild.returncode != 0:
+            print("Warning: could not rebuild the index statistics cache.",
+                  file=sys.stderr)
 
 
 def now_iso() -> str:
