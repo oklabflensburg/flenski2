@@ -123,48 +123,50 @@ function asList(value) {
   return Array.isArray(value) ? value : [value];
 }
 
-function addSearches(searches) {
-  if (!searches || searches.length === 0) return;
-
+function createSearchesBox() {
   const wrap = document.createElement("details");
   wrap.className = "searches";
-
+  wrap.open = true; // während der Recherche offen, danach eingeklappt
   const summary = document.createElement("summary");
-  summary.textContent = `🔍 Recherche: ${searches.length} ` +
-      (searches.length === 1 ? "Suchanfrage" : "Suchanfragen");
   wrap.appendChild(summary);
+  messagesEl.appendChild(wrap);
+  updateSearchesSummary(wrap, 0);
+  return wrap;
+}
 
-  for (const s of searches) {
-    const item = document.createElement("div");
-    item.className = "search-item";
+function updateSearchesSummary(wrap, count) {
+  wrap.querySelector("summary").textContent =
+      `🔍 Recherche: ${count} ` + (count === 1 ? "Suchanfrage" : "Suchanfragen");
+}
 
-    const parts = [];
-    parts.push(`<b>Suche:</b> „${escapeHtml(s.query || "")}“`);
-    parts.push(`Modus: ${MODE_LABELS[s.mode] || s.mode || "Hybrid"}`);
+function appendSearchItem(wrap, s) {
+  const item = document.createElement("div");
+  item.className = "search-item";
 
-    const committees = asList(s.committee);
-    if (committees.length > 0) {
-      parts.push(`Gremium: ${committees.map(escapeHtml).join(", ")}`);
-    }
-    const types = asList(s.doc_type);
-    if (types.length > 0) {
-      parts.push(`Dokumenttyp: ${types.map((t) => escapeHtml(TYPE_LABELS[t] || t)).join(", ")}`);
-    }
-    if (s.date_from || s.date_to) {
-      parts.push(`Zeitraum: ${s.date_from || "Anfang"} – ${s.date_to || "heute"}`);
-    }
-    if (s.recency_boost) {
-      parts.push(`Aktualitätsboost: ${Math.round(s.recency_boost * 100)} %`);
-    }
-    if (s.result_count !== undefined) {
-      parts.push(`${s.result_count} Treffer`);
-    }
+  const parts = [];
+  parts.push(`<b>Suche:</b> „${escapeHtml(s.query || "")}“`);
+  parts.push(`Modus: ${MODE_LABELS[s.mode] || s.mode || "Hybrid"}`);
 
-    item.innerHTML = parts.join(" · ");
-    wrap.appendChild(item);
+  const committees = asList(s.committee);
+  if (committees.length > 0) {
+    parts.push(`Gremium: ${committees.map(escapeHtml).join(", ")}`);
+  }
+  const types = asList(s.doc_type);
+  if (types.length > 0) {
+    parts.push(`Dokumenttyp: ${types.map((t) => escapeHtml(TYPE_LABELS[t] || t)).join(", ")}`);
+  }
+  if (s.date_from || s.date_to) {
+    parts.push(`Zeitraum: ${s.date_from || "Anfang"} – ${s.date_to || "heute"}`);
+  }
+  if (s.recency_boost) {
+    parts.push(`Aktualitätsboost: ${Math.round(s.recency_boost * 100)} %`);
+  }
+  if (s.result_count !== undefined) {
+    parts.push(`${s.result_count} Treffer`);
   }
 
-  messagesEl.appendChild(wrap);
+  item.innerHTML = parts.join(" · ");
+  wrap.appendChild(item);
 }
 
 function addSources(sources) {
@@ -211,6 +213,49 @@ async function ask(question) {
   input.disabled = true;
 
   const typing = addTyping();
+  let msgEl = null;        // Antwort-Nachricht (wird beim ersten Token angelegt)
+  let searchesEl = null;   // Live-Recherchebox (beim ersten Suchereignis)
+  let answer = "";
+  let done = false;
+
+  const ensureAnswerEl = () => {
+    if (!msgEl) {
+      typing.remove();
+      msgEl = document.createElement("div");
+      msgEl.className = "msg assistant";
+      messagesEl.appendChild(msgEl);
+    }
+    return msgEl;
+  };
+  const ensureSearchesEl = () => {
+    if (!searchesEl) {
+      typing.remove();
+      searchesEl = createSearchesBox();
+    }
+    return searchesEl;
+  };
+
+  const handleEvent = (ev) => {
+    if (ev.type === "search") {
+      const wrap = ensureSearchesEl();
+      appendSearchItem(wrap, ev);
+      updateSearchesSummary(wrap, wrap.querySelectorAll(".search-item").length);
+      scrollDown();
+    } else if (ev.type === "delta") {
+      answer += ev.text;
+      ensureAnswerEl().innerHTML = renderMarkdown(answer);
+      scrollDown();
+    } else if (ev.type === "done") {
+      if (!answer) answer = "(keine Antwort)";
+      ensureAnswerEl().innerHTML = renderMarkdown(answer);
+      if (searchesEl) searchesEl.open = false;
+      history.push({ role: "assistant", content: answer });
+      addSources(ev.sources);
+      done = true;
+    } else if (ev.type === "error") {
+      throw new Error(ev.detail || "Unbekannter Fehler");
+    }
+  };
 
   try {
     const response = await fetch("/chat", {
@@ -218,32 +263,51 @@ async function ask(question) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ messages: history }),
     });
-    const text = await response.text();
-    let data = null;
-    try {
-      data = JSON.parse(text);
-    } catch {
-      // Nicht-JSON-Antwort (z. B. HTML/Text vom Proxy) — Status als Meldung
-    }
-    typing.remove();
 
-    if (!response.ok || !data) {
-      const detail = data?.detail || (text ? text.slice(0, 200) : `HTTP ${response.status}`);
-      addMessage("assistant", `Entschuldigung, da ist etwas schiefgelaufen: ${detail}`, { error: true });
-      history.pop(); // Fehlgeschlagene Anfrage nicht im Verlauf behalten
-      return;
+    if (!response.ok || !response.body) {
+      // Fehler vor Stream-Beginn (z. B. fehlender API-Key) kommt als JSON
+      const text = await response.text();
+      let detail = `HTTP ${response.status}`;
+      try {
+        detail = JSON.parse(text).detail || detail;
+      } catch {
+        if (text) detail = text.slice(0, 200);
+      }
+      throw new Error(detail);
     }
 
-    const answer = data.answer || "(keine Antwort)";
-    history.push({ role: "assistant", content: answer });
-    addMessage("assistant", answer);
-    addSearches(data.searches);
-    addSources(data.sources);
+    // NDJSON-Stream: zeilenweise JSON-Ereignisse lesen
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    while (true) {
+      const { done: streamEnded, value } = await reader.read();
+      if (streamEnded) break;
+      buffer += decoder.decode(value, { stream: true });
+      let nl;
+      while ((nl = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, nl).trim();
+        buffer = buffer.slice(nl + 1);
+        if (!line) continue;
+        let ev = null;
+        try {
+          ev = JSON.parse(line);
+        } catch {
+          // unvollständige/ungültige Zeile — ignorieren
+        }
+        if (ev) handleEvent(ev);
+      }
+    }
+    if (!done) throw new Error("Die Verbindung wurde vorzeitig getrennt.");
   } catch (err) {
-    typing.remove();
-    addMessage("assistant", `Flenski ist gerade nicht erreichbar: ${err.message}`, { error: true });
-    history.pop();
+    // Teilantworten verwerfen — im Verlauf landet nur eine vollständige Antwort
+    msgEl?.remove();
+    searchesEl?.remove();
+    addMessage("assistant",
+        `Entschuldigung, da ist etwas schiefgelaufen: ${err.message}`, { error: true });
+    history.pop(); // Fehlgeschlagene Anfrage nicht im Verlauf behalten
   } finally {
+    typing.remove();
     sendBtn.disabled = false;
     input.disabled = false;
     input.focus();

@@ -52,37 +52,75 @@ USER_AGENT = "FlensburgRatsinfoScraper/1.0 (+local analysis)"
 DENSE_BATCH_SIZE = 32          # texts per Mistral embeddings request
 UPSERT_BATCH_SIZE = 64         # points per Qdrant upsert request
 DENSE_MAX_RETRIES = 5
+QDRANT_MAX_RETRIES = 3         # attempts per Qdrant request (network errors, HTTP 5xx)
+DOWNLOAD_MAX_RETRIES = 3       # attempts per PDF download
 
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
 def qdrant_request(method: str, url: str, payload: dict | None = None) -> tuple[int, dict]:
-    """Send a request to the Qdrant REST API, return (status code, JSON body)."""
+    """Send a request to the Qdrant REST API, return (status code, JSON body).
+
+    Transient errors (network failures, HTTP 5xx) are retried up to
+    QDRANT_MAX_RETRIES times with exponential backoff. Status 0 means
+    the Qdrant host could not be reached at all."""
     data = json.dumps(payload).encode() if payload is not None else None
-    req = urllib.request.Request(url, data=data, method=method, headers={
-        "Content-Type": "application/json",
-    })
-    try:
-        with urllib.request.urlopen(req, timeout=120) as resp:
-            body = resp.read()
-            return resp.status, json.loads(body) if body else {}
-    except urllib.error.HTTPError as err:
+    attempt = 0
+    while True:
+        attempt += 1
+        req = urllib.request.Request(url, data=data, method=method, headers={
+            "Content-Type": "application/json",
+        })
         try:
-            return err.code, json.loads(err.read())
-        except json.JSONDecodeError:
-            return err.code, {}
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                body = resp.read()
+                return resp.status, json.loads(body) if body else {}
+        except urllib.error.HTTPError as err:
+            try:
+                body = json.loads(err.read())
+            except json.JSONDecodeError:
+                body = {}
+            if err.code < 500 or attempt >= QDRANT_MAX_RETRIES:
+                return err.code, body
+            detail = f"HTTP {err.code} {body}"
+        except OSError as err:  # URLError: DNS failure, refused connection, timeout
+            if attempt >= QDRANT_MAX_RETRIES:
+                return 0, {"error": str(err)}
+            detail = str(err)
+        wait = 2 ** (attempt - 1)
+        print(f"    Qdrant request failed: {detail}. "
+              f"Retry {attempt}/{QDRANT_MAX_RETRIES} in {wait}s …", file=sys.stderr)
+        time.sleep(wait)
 
 
 def download_pdf(url: str, cache_path: str) -> bool:
-    """Download the PDF to cache_path. Return True on success."""
+    """Download the PDF to cache_path. Return True on success.
+
+    Transient errors (network failures, HTTP 5xx) are retried up to
+    DOWNLOAD_MAX_RETRIES times with exponential backoff; permanent HTTP
+    errors (4xx) fail immediately."""
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    try:
-        with urllib.request.urlopen(req, timeout=60) as resp:
-            data = resp.read()
-    except Exception as err:  # network, HTTP, content errors
-        print(f"    Error: download failed: {err}", file=sys.stderr)
-        return False
+    for attempt in range(1, DOWNLOAD_MAX_RETRIES + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                data = resp.read()
+            break
+        except urllib.error.HTTPError as err:
+            if err.code < 500 or attempt >= DOWNLOAD_MAX_RETRIES:
+                print(f"    Error: download failed: HTTP {err.code}", file=sys.stderr)
+                return False
+            detail = f"HTTP {err.code}"
+        except Exception as err:  # network, content errors
+            if attempt >= DOWNLOAD_MAX_RETRIES:
+                print(f"    Error: download failed after "
+                      f"{DOWNLOAD_MAX_RETRIES} attempts: {err}", file=sys.stderr)
+                return False
+            detail = str(err)
+        wait = 2 ** (attempt - 1)
+        print(f"    Download failed: {detail}. "
+              f"Retry {attempt}/{DOWNLOAD_MAX_RETRIES} in {wait}s …", file=sys.stderr)
+        time.sleep(wait)
     with open(cache_path, "wb") as fh:
         fh.write(data)
     return True
@@ -196,7 +234,8 @@ def upsert_points(base_url: str, points: list[dict]) -> bool:
         batch = points[start:start + UPSERT_BATCH_SIZE]
         status, body = qdrant_request("PUT", f"{base_url}/points?wait=true", {"points": batch})
         if status not in (200, 201):
-            print(f"    Error: upsert failed: HTTP {status} {body}", file=sys.stderr)
+            detail = f"HTTP {status} {body}" if status else body.get("error", body)
+            print(f"    Error: upsert failed: {detail}", file=sys.stderr)
             return False
     return True
 
@@ -208,7 +247,8 @@ def delete_points_by_url(base_url: str, url: str) -> bool:
         {"filter": {"must": [{"key": "document_url", "match": {"value": url}}]}},
     )
     if status not in (200, 201):
-        print(f"    Error: delete failed for {url}: HTTP {status} {body}", file=sys.stderr)
+        detail = f"HTTP {status} {body}" if status else body.get("error", body)
+        print(f"    Error: delete failed for {url}: {detail}", file=sys.stderr)
         return False
     return True
 
@@ -264,7 +304,11 @@ def main() -> None:
         sys.exit(1)
 
     # Check that the collection exists
-    status, _ = qdrant_request("GET", base)
+    status, body = qdrant_request("GET", base)
+    if status == 0:
+        print(f"Error: cannot reach Qdrant at {qdrant_url}: "
+              f"{body.get('error', body)}", file=sys.stderr)
+        sys.exit(1)
     if status != 200:
         print(f"Error: collection '{collection}' is missing. Run 'make collection' first.",
               file=sys.stderr)
@@ -314,76 +358,84 @@ def main() -> None:
 
         print(f"{prefix} {title}", file=sys.stderr)
 
-        if args.rebuild and url in state:
-            # Remove the old points first: the new run may produce fewer chunks
-            delete_points_by_url(base, url)
+        try:
+            if args.rebuild and url in state:
+                # Remove the old points first: the new run may produce fewer chunks
+                delete_points_by_url(base, url)
 
-        # 1. Download (cached)
-        cache_name = hashlib.sha1(url.encode()).hexdigest() + ".pdf"
-        cache_path = os.path.join(PDF_CACHE_DIR, cache_name)
-        if not os.path.exists(cache_path):
-            if not download_pdf(url, cache_path):
+            # 1. Download (cached)
+            cache_name = hashlib.sha1(url.encode()).hexdigest() + ".pdf"
+            cache_path = os.path.join(PDF_CACHE_DIR, cache_name)
+            if not os.path.exists(cache_path):
+                if not download_pdf(url, cache_path):
+                    failed += 1
+                    continue  # not recorded in state: retried on the next run
+
+            # 2. Extract
+            text = extract_text(cache_path)
+            if not text:
+                print("    Warning: no extractable text (scanned PDF?), skipped.", file=sys.stderr)
+                state[url] = {"chunks": 0, "ingested_at": now_iso(), "note": "no text"}
+                failed += 1
+                continue
+
+            # 3. Chunk
+            chunks = chunk_text(text, chunk_size, chunk_overlap)
+            total_chunks += len(chunks)
+            print(f"    {len(chunks)} chunks ({len(text)} characters)", file=sys.stderr)
+
+            if args.dry_run:
+                processed += 1
+                continue
+
+            # 4. Sparse vectors (BM25 term frequencies)
+            sparse_embeddings = list(bm25.embed(chunks))
+
+            # 5. Dense vectors (Mistral API)
+            try:
+                dense_embeddings = dense_embed(dense_client, mistral_model, chunks,
+                                                usage)
+            except Exception as err:
+                print(f"    Error: dense embedding failed: {err}", file=sys.stderr)
                 failed += 1
                 continue  # not recorded in state: retried on the next run
 
-        # 2. Extract
-        text = extract_text(cache_path)
-        if not text:
-            print("    Warning: no extractable text (scanned PDF?), skipped.", file=sys.stderr)
-            state[url] = {"chunks": 0, "ingested_at": now_iso(), "note": "no text"}
-            failed += 1
-            continue
+            # 6. Upsert points
+            points = []
+            for chunk_index, (chunk, sparse, dense) in enumerate(
+                    zip(chunks, sparse_embeddings, dense_embeddings)):
+                points.append({
+                    "id": str(uuid.uuid5(uuid.NAMESPACE_URL, f"{url}#{chunk_index}")),
+                    "vector": {
+                        "default": dense,
+                        "sparse": {"indices": sparse.indices.tolist(),
+                                   "values": sparse.values.tolist()},
+                    },
+                    "payload": {
+                        "text": chunk,
+                        "chunk_index": chunk_index,
+                        "document_url": url,
+                        "filename": doc.get("filename"),
+                        "title": doc.get("title"),
+                        "type": doc.get("type"),
+                        "size_hint": doc.get("size_hint"),
+                        "found_in": doc.get("found_in", []),
+                    },
+                })
+            if not upsert_points(base, points):
+                print(f"    Document not ingested: "
+                      f"{json.dumps(doc, ensure_ascii=False)}", file=sys.stderr)
+                failed += 1
+                continue  # not recorded in state: retried on the next run
 
-        # 3. Chunk
-        chunks = chunk_text(text, chunk_size, chunk_overlap)
-        total_chunks += len(chunks)
-        print(f"    {len(chunks)} chunks ({len(text)} characters)", file=sys.stderr)
-
-        if args.dry_run:
+            state[url] = {"chunks": len(chunks), "ingested_at": now_iso()}
             processed += 1
-            continue
-
-        # 4. Sparse vectors (BM25 term frequencies)
-        sparse_embeddings = list(bm25.embed(chunks))
-
-        # 5. Dense vectors (Mistral API)
-        try:
-            dense_embeddings = dense_embed(dense_client, mistral_model, chunks,
-                                            usage)
+            save_json(STATE_PATH, state)  # save after each document: resume-safe
         except Exception as err:
-            print(f"    Error: dense embedding failed: {err}", file=sys.stderr)
+            print(f"    Error: {type(err).__name__}: {err}", file=sys.stderr)
+            print(f"    Document: {json.dumps(doc, ensure_ascii=False)}", file=sys.stderr)
             failed += 1
             continue  # not recorded in state: retried on the next run
-
-        # 6. Upsert points
-        points = []
-        for chunk_index, (chunk, sparse, dense) in enumerate(
-                zip(chunks, sparse_embeddings, dense_embeddings)):
-            points.append({
-                "id": str(uuid.uuid5(uuid.NAMESPACE_URL, f"{url}#{chunk_index}")),
-                "vector": {
-                    "default": dense,
-                    "sparse": {"indices": sparse.indices.tolist(),
-                               "values": sparse.values.tolist()},
-                },
-                "payload": {
-                    "text": chunk,
-                    "chunk_index": chunk_index,
-                    "document_url": url,
-                    "filename": doc.get("filename"),
-                    "title": doc.get("title"),
-                    "type": doc.get("type"),
-                    "size_hint": doc.get("size_hint"),
-                    "found_in": doc.get("found_in", []),
-                },
-            })
-        if not upsert_points(base, points):
-            failed += 1
-            continue
-
-        state[url] = {"chunks": len(chunks), "ingested_at": now_iso()}
-        processed += 1
-        save_json(STATE_PATH, state)  # save after each document: resume-safe
 
     if not args.dry_run:
         save_json(STATE_PATH, state)

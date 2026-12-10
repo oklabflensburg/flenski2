@@ -64,6 +64,13 @@ Then:
 Typical refresh cycle: `make scrape && make ingest` (incremental – only new
 documents are embedded; points of removed documents are deleted).
 
+Additional documents can be pulled in from the site's full-text search
+(Recherche): `make recherche ARGS="--terms twedtinger"` scrapes all PDF
+documents of a search query and merges them into `data/documents.json`
+(new `found_in` context, scope `recherche`); index them with `make ingest`.
+Note that `make scrape` rewrites `data/documents.json` with the calendar
+export only – re-run `make recherche` afterwards.
+
 ## Statistics dashboard
 
 The API serves a small statistics dashboard at `http://localhost:8000/`
@@ -90,6 +97,7 @@ is reachable at `https://flenski.hendrikgoebel.de/stats/`
 | `make status`         | Container status                                                  |
 | `make logs`, `logs-qdrant`, `logs-api` | Follow logs (Ctrl+C)                                 |
 | `make scrape`         | Run the scraper. `ARGS="--start 2026-01-01 --end 2026-01-31"`     |
+| `make recherche`      | Scrape the documents of a search query and merge them into `documents.json`. `ARGS="--terms twedtinger"` |
 | `make collection`     | (Re)create the Qdrant collection. Deletes existing data (warning) |
 | `make reset`          | WARNING: delete the Qdrant collection and all pipeline files: `documents.json`, PDF cache, fastembed cache, ingest state |
 | `make ingest`         | Index documents. `ARGS="--dry-run"` or `ARGS="--rebuild"`         |
@@ -159,6 +167,7 @@ language (`BM25_LANGUAGE`, default german) and chunking
 
 ```
 ├── scrape.py                  # meeting + PDF link scraper
+├── scrape_recherche.py        # search-query (Recherche) PDF scraper, merges into the export
 ├── scripts/
 │   ├── create_collection.py   # Qdrant collection from the schema
 │   ├── delete_collection.py   # delete the Qdrant collection

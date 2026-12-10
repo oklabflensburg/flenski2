@@ -8,7 +8,11 @@ function-calling tool (agentic RAG). The chat UI is served from ./static.
 
 Endpoints:
   POST /chat  - conversation turn: {"messages": [{"role", "content"}, ...]}
-                returns {"answer": "...", "sources": [...]}
+                answered as an NDJSON event stream:
+                {"type": "search", ...}   per tool search (live transparency)
+                {"type": "delta", "text"} per answer token
+                {"type": "done", "sources": [...], "searches": [...]} at the end
+                {"type": "error", "detail"} on failure
   GET  /       - static chat frontend
 
 Every chat turn is reported to the statistics endpoint of the API
@@ -24,10 +28,11 @@ import sys
 import time
 import urllib.request
 from datetime import datetime
-from typing import Any
+from typing import Any, AsyncIterator
 from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
@@ -140,17 +145,67 @@ app = FastAPI(
 log = logging.getLogger("flenski.chat")
 
 
-async def mistral_complete(client: Mistral, **kwargs: Any):
-    """Run a Mistral chat completion; surface API errors as a JSON 502
-    instead of an unhandled 500 (plain text, unparseable for the frontend)."""
+async def stream_round(client: Mistral, usage: dict[str, int],
+                      messages: list[dict[str, Any]],
+                      tools: list[dict[str, Any]] | None,
+                      answer_parts: list[str],
+                      tool_calls: dict[int, dict[str, str]]) -> AsyncIterator[str]:
+    """Stream one Mistral chat completion round.
+
+    Text deltas are yielded as they arrive (for the event stream to the
+    client). Tool calls arrive as fragments across chunks and are reassembled
+    into `tool_calls` (index -> {"id", "name", "arguments"}). `answer_parts`
+    collects all text of the round; `usage` accumulates the token usage of
+    every round. API errors surface as HTTPException(502) — the client gets
+    an error event instead of a silently truncated stream.
+    """
+    kwargs: dict[str, Any] = {"model": CHAT_MODEL, "messages": messages}
+    if tools:
+        kwargs["tools"] = tools
     try:
-        return await run_in_threadpool(client.chat.complete, **kwargs)
+        stream = await client.chat.stream_async(**kwargs)
     except Exception as err:
-        log.exception("Mistral chat completion failed")
+        log.exception("Mistral chat stream failed to start")
         raise HTTPException(
             status_code=502,
             detail=f"Mistral-API-Fehler: {str(err)[:500]}",
         ) from err
+
+    try:
+        round_usage = None
+        async for event in stream:
+            chunk = event.data
+            if chunk.usage is not None:
+                round_usage = chunk.usage  # sent on the final chunk
+            for choice in chunk.choices:
+                delta = choice.delta
+                text = delta.content if isinstance(delta.content, str) else None
+                if text:
+                    answer_parts.append(text)
+                    yield text
+                for tc in delta.tool_calls or []:
+                    idx = tc.index if tc.index is not None else 0
+                    acc = tool_calls.setdefault(
+                        idx, {"id": "", "name": "", "arguments": ""})
+                    if tc.id:
+                        acc["id"] = acc["id"] or tc.id
+                    if tc.function is not None:
+                        if tc.function.name:
+                            acc["name"] += tc.function.name
+                        if isinstance(tc.function.arguments, str):
+                            acc["arguments"] += tc.function.arguments
+    except HTTPException:
+        raise
+    except Exception as err:
+        log.exception("Mistral chat stream failed mid-stream")
+        raise HTTPException(
+            status_code=502,
+            detail=f"Mistral-API-Fehler: {str(err)[:500]}",
+        ) from err
+
+    if round_usage is not None:
+        usage["prompt"] += round_usage.prompt_tokens or 0
+        usage["completion"] += round_usage.completion_tokens or 0
 
 
 class ChatMessage(BaseModel):
@@ -234,38 +289,49 @@ def collect_sources(tool_result: str, sources: dict[str, dict]) -> None:
 
 
 @app.post("/chat")
-async def chat(request: ChatRequest) -> dict:
-    """One conversation turn: research with the search tool, then answer.
+async def chat(request: ChatRequest) -> StreamingResponse:
+    """One conversation turn as an NDJSON event stream: `search` events while
+    the model researches, `delta` events per answer token, a final `done`
+    event with sources and searches, `error` on failure.
     Every turn (success or error) is reported to the statistics endpoint
     of the API (POST /stats/track) - the question itself is not sent."""
-    start = time.perf_counter()
-    usage = {"prompt": 0, "completion": 0}
-    try:
-        result = await chat_turn(request, usage)
-    except HTTPException as err:
-        await track_chat(err.status_code, start, 0, usage)
-        raise
-    except Exception:
-        await track_chat(500, start, 0, usage)
-        raise
-    await track_chat(200, start, len(result.get("searches") or []), usage)
-    return result
-
-
-def add_usage(usage: dict[str, int], response: Any) -> None:
-    """Accumulate the Mistral token usage of one completion call."""
-    tokens = getattr(response, "usage", None)
-    if tokens is not None:
-        usage["prompt"] += getattr(tokens, "prompt_tokens", 0) or 0
-        usage["completion"] += getattr(tokens, "completion_tokens", 0) or 0
-
-
-async def chat_turn(request: ChatRequest, usage: dict[str, int]) -> dict:
-    """The actual conversation turn (called by the /chat endpoint).
-    `usage` accumulates the Mistral token usage of every completion."""
     if not MISTRAL_API_KEY:
         raise HTTPException(status_code=503, detail="MISTRAL_API_KEY is not set")
+    start = time.perf_counter()
+    usage = {"prompt": 0, "completion": 0}
+    stats = {"status": 200, "searches": 0}
 
+    async def event_stream() -> AsyncIterator[str]:
+        try:
+            async for event in chat_turn(request, usage, stats):
+                yield json.dumps(event, ensure_ascii=False) + "\n"
+        except HTTPException as err:
+            stats["status"] = err.status_code
+            yield json.dumps({"type": "error", "detail": str(err.detail)},
+                             ensure_ascii=False) + "\n"
+        except Exception:
+            log.exception("chat turn failed")
+            stats["status"] = 500
+            yield json.dumps({"type": "error", "detail": "Interner Serverfehler."},
+                             ensure_ascii=False) + "\n"
+        finally:
+            await track_chat(stats["status"], start, stats["searches"], usage)
+
+    # X-Accel-Buffering disables proxy buffering (host nginx in prod),
+    # so tokens reach the browser as they are produced.
+    return StreamingResponse(
+        event_stream(),
+        media_type="application/x-ndjson",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+async def chat_turn(request: ChatRequest, usage: dict[str, int],
+                    stats: dict[str, int]) -> AsyncIterator[dict[str, Any]]:
+    """The actual conversation turn (called by the /chat endpoint), yielding
+    events as they happen. `usage` accumulates the Mistral token usage of
+    every round; `stats` receives the number of tool searches for tracking.
+    """
     client = Mistral(api_key=MISTRAL_API_KEY)
 
     # Keep only the last turns; the frontend owns the conversation state
@@ -278,34 +344,36 @@ async def chat_turn(request: ChatRequest, usage: dict[str, int]) -> dict:
     sources: dict[str, dict] = {}
     searches: list[dict[str, Any]] = []
 
-    for round_index in range(MAX_TOOL_ROUNDS):
-        response = await mistral_complete(
-            client, model=CHAT_MODEL, messages=messages,
-            tools=[SEARCH_TOOL])
-        add_usage(usage, response)
-        message = response.choices[0].message
-        tool_calls = getattr(message, "tool_calls", None)
+    for _ in range(MAX_TOOL_ROUNDS):
+        answer_parts: list[str] = []
+        round_tool_calls: dict[int, dict[str, str]] = {}
+        async for text in stream_round(client, usage, messages,
+                                       [SEARCH_TOOL], answer_parts,
+                                       round_tool_calls):
+            yield {"type": "delta", "text": text}
 
-        if not tool_calls:
-            return {"answer": message.content or "",
-                    "sources": list(sources.values()),
-                    "searches": searches}
+        if not round_tool_calls:
+            yield {"type": "done",
+                   "sources": list(sources.values()),
+                   "searches": searches}
+            return
 
+        tool_calls = [round_tool_calls[i] for i in sorted(round_tool_calls)]
         messages.append({
             "role": "assistant",
-            "content": message.content or None,
+            "content": "".join(answer_parts) or None,
             "tool_calls": [
-                {"id": tc.id, "type": "function",
-                 "function": {"name": tc.function.name,
-                              "arguments": tc.function.arguments}}
+                {"id": tc["id"], "type": "function",
+                 "function": {"name": tc["name"],
+                              "arguments": tc["arguments"]}}
                 for tc in tool_calls
             ],
         })
         for tc in tool_calls:
             try:
-                arguments = json.loads(tc.function.arguments)
+                arguments = json.loads(tc["arguments"])
             except json.JSONDecodeError:
-                arguments = {"query": tc.function.arguments}
+                arguments = {"query": tc["arguments"]}
             # Basic validation: the tool needs a non-empty query
             query = arguments.get("query")
             if not isinstance(query, str) or not query.strip():
@@ -331,17 +399,21 @@ async def chat_turn(request: ChatRequest, usage: dict[str, int]) -> dict:
             except (json.JSONDecodeError, AttributeError):
                 pass
             searches.append(search_entry)
+            stats["searches"] += 1
+            yield {"type": "search", **search_entry}
 
-            messages.append({"role": "tool", "tool_call_id": tc.id,
-                             "name": tc.function.name, "content": result_text})
+            messages.append({"role": "tool", "tool_call_id": tc["id"],
+                             "name": tc["name"], "content": result_text})
 
     # Tool budget exhausted: ask for the final answer without tools
-    response = await mistral_complete(client, model=CHAT_MODEL,
-                                      messages=messages)
-    add_usage(usage, response)
-    return {"answer": response.choices[0].message.content or "",
-            "sources": list(sources.values()),
-            "searches": searches}
+    answer_parts = []
+    unused_calls: dict[int, dict[str, str]] = {}
+    async for text in stream_round(client, usage, messages, None,
+                                   answer_parts, unused_calls):
+        yield {"type": "delta", "text": text}
+    yield {"type": "done",
+           "sources": list(sources.values()),
+           "searches": searches}
 
 
 # Static chat UI (must be mounted after the API routes)

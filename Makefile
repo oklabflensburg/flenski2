@@ -19,7 +19,7 @@ API_URL    := http://localhost:8000
 WEB_URL    := http://localhost:8081
 CHAT_URL   := http://localhost:8082
 
-.PHONY: help build up down restart status logs logs-qdrant logs-api scrape collection reset ingest stats mcp mcp-test menu clean purge
+.PHONY: help build up down restart status logs logs-qdrant logs-api scrape recherche collection reset ingest stats mcp mcp-test menu clean purge
 
 help: ## Show target names with description
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -67,6 +67,9 @@ logs-api: ## Follow API log output (Ctrl+C to exit)
 
 scrape: ## Run the scraper in Docker, writes data/documents.json (ARGS="--start 2026-01-01 --end 2026-01-31")
 	$(COMPOSE) run --rm scraper scrape.py $(ARGS)
+
+recherche: ## Scrape the documents of a recherche query and merge them into data/documents.json (ARGS="--terms twedtinger")
+	$(COMPOSE) run --rm scraper scrape_recherche.py $(ARGS)
 
 collection: ## (Re)create the Qdrant collection from data/documents.schema.json; deletes existing data
 	$(COMPOSE) run --rm scraper scripts/create_collection.py

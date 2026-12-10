@@ -90,6 +90,16 @@ def action_scrape() -> None:
     make("scrape", f"ARGS=--start {start} --end {end} --out {out}")
 
 
+def action_recherche() -> None:
+    print("\nScrape the documents of a recherche query (site full-text search)")
+    print("  and merge them into data/documents.json (nothing is removed).")
+    terms = ask("  Search terms (e.g. twedtinger)")
+    if not terms:
+        print("  Cancelled.")
+        return
+    make("recherche", f"ARGS=--terms {terms}")
+
+
 def action_ingest() -> None:
     print("\nIngest data/documents.json into the Qdrant collection")
     print("  Always processes ALL documents that are not ingested yet.")
@@ -188,14 +198,15 @@ MENU = """
  4) Show status
  5) Follow logs
  6) Scrape documents (period prompt)
- 7) Create Qdrant collection (from schema)
- 8) Reset: delete collection and all pipeline files   (destructive!)
- 9) Ingest documents (all remaining, no time period)
-10) Search documents (via API)
-11) Show statistics (from the API)
-12) Rebuild images
-13) Remove containers, keep data
-14) Remove containers AND data   (destructive!)
+ 7) Scrape recherche query (merge into documents.json)
+ 8) Create Qdrant collection (from schema)
+ 9) Reset: delete collection and all pipeline files   (destructive!)
+10) Ingest documents (all remaining, no time period)
+11) Search documents (via API)
+12) Show statistics (from the API)
+13) Rebuild images
+14) Remove containers, keep data
+15) Remove containers AND data   (destructive!)
  0) Exit
 """
 
@@ -206,14 +217,15 @@ ACTIONS = {
     "4": lambda: make("status"),
     "5": action_logs,
     "6": action_scrape,
-    "7": lambda: make("collection"),
-    "8": action_reset,
-    "9": action_ingest,
-    "10": action_search,
-    "11": lambda: make("stats"),
-    "12": lambda: make("build"),
-    "13": lambda: make("clean"),
-    "14": action_purge,
+    "7": action_recherche,
+    "8": lambda: make("collection"),
+    "9": action_reset,
+    "10": action_ingest,
+    "11": action_search,
+    "12": lambda: make("stats"),
+    "13": lambda: make("build"),
+    "14": lambda: make("clean"),
+    "15": action_purge,
 }
 
 
