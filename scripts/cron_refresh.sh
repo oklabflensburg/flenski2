@@ -9,14 +9,14 @@
 #   - The scrape window overlaps the past, so documents published late
 #     for a meeting are still found.
 #
-# Usage: cron_refresh.sh [days]   (scrape window in days, default 14)
+# Usage: cron_refresh.sh [days]   (scrape window in days, default 7)
 #
-# crontab (as the deploy user, daily at 04:30):
+# crontab (as the deploy user, nightly at 04:30):
 #   30 4 * * * cd /opt/flenski && ./scripts/cron_refresh.sh >> cron.log 2>&1
 set -e
 cd "$(dirname "$0")/.."
 
-DAYS="${1:-14}"
+DAYS="${1:-7}"
 START=$(date -d "-$DAYS days" +%F)
 
 echo "=== refresh started $(date -Is), scrape window from $START ==="

@@ -77,9 +77,9 @@ export only – re-run `make recherche` afterwards.
 ### Automatic refresh (cron)
 
 `scripts/cron_refresh.sh` runs the whole refresh cycle unattended: it
-scrapes a window of the last 14 days (`cron_refresh.sh 30` for a longer
+scrapes a window of the last 7 days (`cron_refresh.sh 30` for a longer
 window, so documents published late for a meeting are still found) and
-ingests everything new. On the server, run it daily as the deploy user:
+ingests everything new. On the server, run it nightly as the deploy user:
 
 ```cron
 30 4 * * * cd /opt/flenski && ./scripts/cron_refresh.sh >> cron.log 2>&1
