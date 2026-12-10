@@ -261,7 +261,9 @@ async function ask(question) {
     const response = await fetch("/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages: history }),
+      // Nur die letzten 12 Nachrichten senden — mehr Nutzt das Backend eh
+      // nicht (MAX_HISTORY), und die Liste ist serverseitig auf 30 begrenzt.
+      body: JSON.stringify({ messages: history.slice(-12) }),
     });
 
     if (!response.ok || !response.body) {

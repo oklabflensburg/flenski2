@@ -47,7 +47,9 @@ API_URL_FOR_MCP = os.environ.get("API_URL", "http://api:8000")
 
 MAX_TOOL_ROUNDS = 4
 MAX_HISTORY = 12
-MAX_MESSAGE_LENGTH = 2000
+# Generous bound: assistant answers sent back as conversation history can be
+# long, and a 422 on a growing conversation is worse than a big request.
+MAX_MESSAGE_LENGTH = 20000
 MAX_SOURCES = 8
 
 BERLIN = ZoneInfo("Europe/Berlin")
