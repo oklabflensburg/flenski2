@@ -93,6 +93,9 @@ services:
       BM25_LANGUAGE: ${BM25_LANGUAGE:-german}
       CHUNK_SIZE: ${CHUNK_SIZE:-1000}
       CHUNK_OVERLAP: ${CHUNK_OVERLAP:-150}
+      LARGE_PDF_MB: ${LARGE_PDF_MB:-10}       # PDFs above this size are cached
+                                              # in data/pdf_cache/large/ and
+                                              # skipped by the ingest
       API_URL: ${API_INTERNAL_URL:-http://api:8000}
 
 volumes:

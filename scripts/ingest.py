@@ -4,6 +4,12 @@ Ingest pipeline: data/documents.json -> Qdrant hybrid collection.
 
 For every unique PDF document in the documents export:
   1. Download the PDF (cache under data/pdf_cache/, skip when cached).
+     The cached file is deleted again after the document was successfully
+     ingested, so the cache only holds downloads of pending or failed
+     documents.
+     PDFs larger than LARGE_PDF_MB (default 10 MB) are moved to
+     data/pdf_cache/large/ and skipped: huge exports are usually
+     spreadsheet dumps that dominate embedding costs and add noise.
   2. Extract the text with PyMuPDF (local).
   3. Split the text into overlapping chunks.
   4. Compute sparse vectors locally (fastembed, model Qdrant/bm25 —
@@ -45,6 +51,7 @@ from mistralai.client import Mistral
 
 DOCUMENTS_PATH_DEFAULT = "data/documents.json"
 PDF_CACHE_DIR = "data/pdf_cache"
+PDF_CACHE_LARGE_DIR = os.path.join(PDF_CACHE_DIR, "large")  # oversized PDFs, not ingested
 STATE_PATH = "data/ingest_state.json"
 FASTEMBED_CACHE_DIR = "data/.cache/fastembed"
 
@@ -173,7 +180,7 @@ def chunk_text(text: str, size: int, overlap: int) -> list[str]:
 
 def dense_embed(client: Mistral, model: str, texts: list[str],
                 usage: dict[str, int] | None = None) -> list[list[float]]:
-    """Embed texts with the Mistral API (batched, retry on rate limit).
+    """Embed texts with the Mistral API (batched, retried with backoff).
     When `usage` is given, the prompt token counts of the responses are
     accumulated into it (for the statistics report)."""
     embeddings: list[list[float]] = []
@@ -186,8 +193,13 @@ def dense_embed(client: Mistral, model: str, texts: list[str],
             except Exception as err:
                 if attempt == DENSE_MAX_RETRIES - 1:
                     raise
+                # The SDK exposes the HTTP status as `status_code`; only
+                # 429 is actually a rate limit, everything else (DNS, 5xx)
+                # should be labeled for what it is.
+                kind = ("Rate limit" if getattr(err, "status_code", None) == 429
+                        else "Embedding request failed")
                 wait = 2 ** attempt
-                print(f"    Rate limit/error, retry in {wait}s: {err}", file=sys.stderr)
+                print(f"    {kind}, retry in {wait}s: {err}", file=sys.stderr)
                 time.sleep(wait)
         if usage is not None:
             tokens = getattr(response, "usage", None)
@@ -297,6 +309,8 @@ def main() -> None:
     api_key = os.environ.get("MISTRAL_API_KEY", "")
     chunk_size = int(os.environ.get("CHUNK_SIZE", "1000"))
     chunk_overlap = int(os.environ.get("CHUNK_OVERLAP", "150"))
+    large_pdf_mb = float(os.environ.get("LARGE_PDF_MB", "10"))
+    large_pdf_bytes = large_pdf_mb * 1024 * 1024
     base = f"{qdrant_url}/collections/{collection}"
 
     if not args.dry_run and not api_key:
@@ -332,7 +346,7 @@ def main() -> None:
                 del state[url]
         save_json(STATE_PATH, state)
 
-    skipped = processed = failed = 0
+    skipped = processed = failed = too_large = 0
     total_chunks = 0
 
     # Vector models
@@ -346,6 +360,7 @@ def main() -> None:
         )
 
     os.makedirs(PDF_CACHE_DIR, exist_ok=True)
+    os.makedirs(PDF_CACHE_LARGE_DIR, exist_ok=True)
 
     for idx, doc in enumerate(documents, start=1):
         url = doc["url"]
@@ -363,13 +378,25 @@ def main() -> None:
                 # Remove the old points first: the new run may produce fewer chunks
                 delete_points_by_url(base, url)
 
-            # 1. Download (cached)
+            # 1. Download (cached). Oversized PDFs go to a separate folder
+            #    and are skipped (recorded in state with note "too large").
             cache_name = hashlib.sha1(url.encode()).hexdigest() + ".pdf"
             cache_path = os.path.join(PDF_CACHE_DIR, cache_name)
-            if not os.path.exists(cache_path):
+            large_path = os.path.join(PDF_CACHE_LARGE_DIR, cache_name)
+            if not os.path.exists(cache_path) and not os.path.exists(large_path):
                 if not download_pdf(url, cache_path):
                     failed += 1
                     continue  # not recorded in state: retried on the next run
+            if os.path.exists(cache_path) and os.path.getsize(cache_path) > large_pdf_bytes:
+                os.replace(cache_path, large_path)
+            if os.path.exists(large_path):
+                size_mb = os.path.getsize(large_path) / (1024 * 1024)
+                print(f"    Skipping: {size_mb:.1f} MB > {large_pdf_mb:g} MB limit "
+                      f"(cached under {PDF_CACHE_LARGE_DIR}/)", file=sys.stderr)
+                state[url] = {"chunks": 0, "ingested_at": now_iso(), "note": "too large"}
+                too_large += 1
+                save_json(STATE_PATH, state)
+                continue
 
             # 2. Extract
             text = extract_text(cache_path)
@@ -431,6 +458,11 @@ def main() -> None:
             state[url] = {"chunks": len(chunks), "ingested_at": now_iso()}
             processed += 1
             save_json(STATE_PATH, state)  # save after each document: resume-safe
+            # The PDF is not needed anymore (a rebuild re-downloads it)
+            try:
+                os.remove(cache_path)
+            except OSError:
+                pass
         except Exception as err:
             print(f"    Error: {type(err).__name__}: {err}", file=sys.stderr)
             print(f"    Document: {json.dumps(doc, ensure_ascii=False)}", file=sys.stderr)
@@ -441,8 +473,8 @@ def main() -> None:
         save_json(STATE_PATH, state)
 
     mode = " (dry run)" if args.dry_run else (" (rebuild)" if args.rebuild else "")
-    print(f"\nDone{mode}: processed={processed} skipped={skipped} failed={failed} "
-          f"chunks={total_chunks}", file=sys.stderr)
+    print(f"\nDone{mode}: processed={processed} skipped={skipped} "
+          f"large={too_large} failed={failed} chunks={total_chunks}", file=sys.stderr)
 
     # Report the run (and its token usage) to the statistics dashboard
     if not args.dry_run and (processed or usage["prompt"]):

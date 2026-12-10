@@ -160,8 +160,10 @@ All settings live in `.env` (see `.env.example`): ports (`QDRANT_REST_PORT`,
 `API_PORT`, `WEB_PORT`, `CHAT_PORT`), Qdrant collection parameters
 (`QDRANT_COLLECTION`, `QDRANT_VECTOR_SIZE`, `QDRANT_DISTANCE`), Mistral
 settings (`MISTRAL_API_KEY`, `MISTRAL_EMBED_MODEL`, `CHAT_MODEL`), BM25
-language (`BM25_LANGUAGE`, default german) and chunking
-(`CHUNK_SIZE`, `CHUNK_OVERLAP`).
+language (`BM25_LANGUAGE`, default german), chunking
+(`CHUNK_SIZE`, `CHUNK_OVERLAP`) and the large-PDF skip threshold
+(`LARGE_PDF_MB`, default 10: bigger PDFs land in `data/pdf_cache/large/`
+and are not ingested).
 
 ## Project structure
 
@@ -180,7 +182,7 @@ language (`BM25_LANGUAGE`, default german) and chunking
 │   ├── documents.json         # scraper output
 │   ├── documents.schema.json  # JSON schema of the export
 │   ├── ingest_state.json      # incremental ingest state
-│   └── pdf_cache/             # downloaded PDFs
+│   └── pdf_cache/             # downloaded PDFs, deleted after successful ingest (large/: skipped, >10 MB)
 ├── specs/hybrid-collection/   # spec and task tracking
 ├── manage.py                  # interactive management menu
 └── docker-compose.yml
