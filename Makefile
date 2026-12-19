@@ -19,7 +19,7 @@ API_URL    := http://localhost:8000
 WEB_URL    := http://localhost:8081
 CHAT_URL   := http://localhost:8082
 
-.PHONY: help build up down restart status logs logs-qdrant logs-api scrape recherche collection reset ingest index-stats mcp mcp-test menu clean purge
+.PHONY: help build up down restart status logs logs-qdrant logs-api scrape recherche collection reset ingest index-stats rss mcp mcp-test menu clean purge
 
 help: ## Show target names with description
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -84,6 +84,9 @@ ingest: ## Ingest all remaining documents from data/documents.json into Qdrant (
 
 index-stats: ## Rebuild the index statistics cache (data/index_stats.json) from the Qdrant collection
 	$(COMPOSE) run --rm scraper scripts/build_index_stats.py
+
+rss: ## Generate the RSS digests into data/rss/feed_<period>.xml (ARGS="--period daily"; default: all)
+	$(COMPOSE) run --rm rss python generate_rss.py --output-dir /out $(ARGS)
 
 mcp-test: ## Test the MCP server (stdio): list tools, health check, run a search
 	$(COMPOSE) run --rm -T mcp python test_client.py

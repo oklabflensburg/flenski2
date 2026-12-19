@@ -47,6 +47,7 @@ services:
       - "${WEB_PORT:-8081}:80"            # static frontend
     volumes:
       - ./web:/usr/share/nginx/html:ro
+      - ./data/rss:/var/www/rss:ro        # RSS digest (make rss)
       - ./web/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on: [api]
     restart: unless-stopped
@@ -65,6 +66,24 @@ services:
       API_URL: ${API_INTERNAL_URL:-http://api:8000}
     depends_on: [api]
     restart: unless-stopped
+
+  rss:
+    build:                              # same image as the chat service:
+      context: .                        # mistralai + mcp + the chat modules
+      dockerfile: chat/Dockerfile
+    profiles: ["rss"]                   # only started via `make rss` / cron
+    logging: *default-logging
+    environment:
+      MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
+      CHAT_MODEL: ${CHAT_MODEL:-mistral-small-latest}
+      API_URL: ${API_INTERNAL_URL:-http://api:8000}
+      # Public self-reference URL of the feed (own subdomain, see
+      # deploy/nginx-flenski.conf); the web container serves the generated
+      # file statically at /rss/feed.xml.
+      FEED_BASE_URL: ${FEED_BASE_URL:-https://rssflenski.hendrikgoebel.de}
+    volumes:
+      - ./data/rss:/out                 # written here, served by the web
+    depends_on: [api]
 
   mcp:
     build: ./mcp

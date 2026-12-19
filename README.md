@@ -78,8 +78,9 @@ export only – re-run `make recherche` afterwards.
 
 `scripts/cron_refresh.sh` runs the whole refresh cycle unattended: it
 scrapes a window of the last 7 days (`cron_refresh.sh 30` for a longer
-window, so documents published late for a meeting are still found) and
-ingests everything new. On the server, run it nightly as the deploy user:
+window, so documents published late for a meeting are still found),
+ingests everything new and regenerates the weekly RSS digest. On the
+server, run it nightly as the deploy user:
 
 ```cron
 0 3 * * * cd /opt/flenski && ./scripts/cron_refresh.sh
@@ -136,6 +137,7 @@ with `make index-stats`.
 | `make reset`          | WARNING: delete the Qdrant collection and all pipeline files: `documents.json`, PDF cache, fastembed cache, ingest state |
 | `make ingest`         | Index documents. `ARGS="--dry-run"` or `ARGS="--rebuild"`         |
 | `make index-stats`    | Rebuild the index statistics cache from the Qdrant collection    |
+| `make rss`            | Generate the RSS digests into `data/rss/feed_<period>.xml`. `ARGS="--period daily"` (default: daily, weekly, monthly) |
 | `make menu`           | Interactive management menu (alternative to the targets)          |
 | `make mcp-test`       | Test the MCP server (list tools, health check, search)            |
 | `make mcp`            | Print MCP registration snippets for MCP clients                   |
@@ -187,6 +189,38 @@ rounds). The system prompt includes today's date (Europe/Berlin) so relative
 time expressions ("dieses Jahr") resolve into date filters. Every answer
 shows its sources (links to the PDFs) and a collapsible trace of the executed
 searches.
+
+### RSS feeds (Tages-, Wochen- und Monatsrückblick)
+
+The RSS digests are generated as **static files** by a cron job —
+there is no web endpoint that generates them. `make rss` (or step 3 of
+`scripts/cron_refresh.sh`) asks the chat model which meetings, topics,
+motions (Anträge) and decisions (Beschlüsse) a time window brought; the
+model researches the question with the same agentic search as the chat,
+returns a **structured** digest (JSON schema enforced by Mistral's
+structured output) and the result is rendered as RSS 2.0 — one summary
+item plus one item per meeting — into `data/rss/`
+(`scripts/generate_rss.py`, library in `chat/rss.py`).
+
+The period is a parameter (`ARGS="--period daily"` for a single feed,
+default: all three):
+
+| Feed            | File                      | Window        |
+|-----------------|---------------------------|---------------|
+| Tagesrückblick  | `data/rss/feed_daily.xml`   | last day      |
+| Wochenrückblick | `data/rss/feed_weekly.xml`  | last 7 days   |
+| Monatsrückblick | `data/rss/feed_monthly.xml` | last 30 days  |
+
+The web container serves those files statically at `/rss/`
+(locally e.g. `http://localhost:8081/rss/feed_weekly.xml`). In
+production they are reachable on their own public subdomain
+**https://rssflenski.hendrikgoebel.de** without basic auth — RSS readers
+cannot log in, and the digests are generated exclusively from public
+council documents: `/daily.xml`, `/weekly.xml` and `/monthly.xml` (the
+root and `/feed.xml` serve the weekly digest). Only the finished files
+are public; the generator itself is not exposed over HTTP.
+`FEED_BASE_URL` (default `https://rssflenski.hendrikgoebel.de`) sets the
+public URL the feeds use for their self-reference.
 
 ## Configuration
 
@@ -275,6 +309,11 @@ It routes:
 | `/api/...` | Search REST API          | `127.0.0.1:18000`, prefix stripped; `API_ROOT_PATH=/api` (set in `docker-compose.prod.yml`) fixes the OpenAPI docs URLs |
 | `/mcp`     | MCP server (HTTP)        | `127.0.0.1:18083`, streamable HTTP for remote clients |
 
+The same file also contains a second server block for the public RSS
+subdomain `rssflenski.hendrikgoebel.de` (no basic auth): it serves only
+the statically generated feed file from the web container
+(`/rss/feed.xml`).
+
 The search UI is mounted under `/search`: the prefix is stripped and the
 request goes to the web container, which serves the static files at `/`.
 Because the UI calls its API same-origin (`POST /search`), the exact
@@ -314,6 +353,7 @@ auth** — non-browser clients (curl, MCP clients) must send an
 |-----|------------|--------|
 | `/` | Flenski chat UI (static frontend) | GET |
 | `/chat` | Flenski chat backend (UI calls this) | POST |
+| `https://rssflenski.hendrikgoebel.de/daily.xml`, `/weekly.xml`, `/monthly.xml` | RSS digests (static files, own subdomain, **no basic auth**; the root and `/feed.xml` serve the weekly digest) | GET |
 | `/search` | Search web UI (`/search` redirects to `/search/`; `POST /search` is the UI's same-origin API call) | GET/POST |
 | `/stats` | Statistics dashboard (`/stats` redirects to `/stats/`) | GET |
 | `/api/health` | Search API health check | GET |

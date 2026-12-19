@@ -25,7 +25,11 @@ scrape.py ──▶ data/documents.json ──▶ scripts/ingest.py ──▶ Qd
 - `scrape.py` – scrapes meetings + PDF links (SD.NET RIM) into `data/documents.json`.
 - `scripts/` – `create_collection.py`, `delete_collection.py`, `ingest.py`
   (download → extract → chunk → embed → upsert, incremental via
-  `data/ingest_state.json`).
+  `data/ingest_state.json`), `build_index_stats.py`, `generate_rss.py`
+  (RSS digests with a `--period` parameter — daily, weekly, monthly —
+  into `data/rss/feed_<period>.xml`, served statically by the web
+  container — publicly at `rssflenski.hendrikgoebel.de`, no basic auth;
+  run via `make rss`, part of `cron_refresh.sh`).
 - `api/` – FastAPI: `POST /search` (hybrid/lexical/semantic modes, filters,
   recency boost), `/health`, `/stats` dashboard. Request tracking in
   `api/stats/tracking.py`, SQLite at `data/stats.db` (pruned after 90 days; chat
@@ -33,6 +37,9 @@ scrape.py ──▶ data/documents.json ──▶ scripts/ingest.py ──▶ Qd
 - `web/` – static German search UI served by nginx, proxies the API.
 - `chat/` – Flenski backend: spawns the MCP server per request, exposes
   `search` to the Mistral chat model (agentic RAG, ≤4 tool rounds).
+  `chat/rag.py` holds the shared prompt/tool/MCP machinery, `chat/rss.py`
+  the RSS digest library (structured digest + RSS rendering, per period) used
+  by the cron job, not by the chat service itself.
 - `mcp/` – MCP server (`search`, `health`), stdio via `docker compose run`,
   streamable HTTP via the `mcp-http` service.
 - `specs/hybrid-collection/` – spec and task tracking (spec-driven workflow).

@@ -1,6 +1,7 @@
 #!/bin/sh
 # Cron entry point for the regular refresh cycle: scrape the recent
-# meetings, then ingest everything new. Designed to run unattended:
+# meetings, then ingest everything new, then rebuild the weekly RSS
+# digest so it reflects the fresh documents. Designed to run unattended:
 #
 #   - The ingest takes a lock (data/ingest.lock) and refuses to start
 #     while another ingest is still running, so overlapping cron runs
@@ -8,6 +9,8 @@
 #     documents are simply picked up by the next one.
 #   - The scrape window overlaps the past, so documents published late
 #     for a meeting are still found.
+#   - The RSS digest (make rss) writes its file atomically; on failure
+#     the previous feed stays in place and only the exit code shows it.
 #
 # Logging (log/ folder):
 #   - Every run writes its full output (all steps, with exit codes) to
@@ -46,23 +49,34 @@ main() {
     echo "=== refresh started $(date -Is) ==="
     echo "scrape window: $DAYS days (from $(date -d "-$DAYS days" +%F))"
 
-    echo "--- step 1/2: scrape (make scrape) ---"
+    echo "--- step 1/3: scrape (make scrape) ---"
     if make scrape ARGS="--start $(date -d "-$DAYS days" +%F)"; then
-        echo "--- step 1/2: scrape OK ---"
+        echo "--- step 1/3: scrape OK ---"
     else
         step_rc=$?
-        echo "--- step 1/2: scrape FAILED (exit $step_rc) ---"
+        echo "--- step 1/3: scrape FAILED (exit $step_rc) ---"
         echo "skipping the ingest (nothing new was scraped; already downloaded documents are picked up by the next run)"
         rc=1
     fi
 
     if [ "$rc" -eq 0 ]; then
-        echo "--- step 2/2: ingest (make ingest) ---"
+        echo "--- step 2/3: ingest (make ingest) ---"
         if make ingest; then
-            echo "--- step 2/2: ingest OK ---"
+            echo "--- step 2/3: ingest OK ---"
         else
             step_rc=$?
-            echo "--- step 2/2: ingest FAILED (exit $step_rc) ---"
+            echo "--- step 2/3: ingest FAILED (exit $step_rc) ---"
+            rc=1
+        fi
+    fi
+
+    if [ "$rc" -eq 0 ]; then
+        echo "--- step 3/3: RSS digest (make rss) ---"
+        if make rss; then
+            echo "--- step 3/3: RSS digest OK ---"
+        else
+            step_rc=$?
+            echo "--- step 3/3: RSS digest FAILED (exit $step_rc; the previous feed file stays in place) ---"
             rc=1
         fi
     fi
