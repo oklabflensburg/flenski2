@@ -320,10 +320,15 @@ It routes:
 | `/api/...` | Search REST API          | `127.0.0.1:18000`, prefix stripped; `API_ROOT_PATH=/api` (set in `docker-compose.prod.yml`) fixes the OpenAPI docs URLs |
 | `/mcp`     | MCP server (HTTP)        | `127.0.0.1:18083`, streamable HTTP for remote clients |
 
-The same file also contains a second server block for the public RSS
-subdomain `rssflenski.hendrikgoebel.de` (no basic auth): it serves only
-the statically generated feed file from the web container
-(`/rss/feed.xml`).
+The public RSS subdomain `rssflenski.hendrikgoebel.de` (no basic auth)
+has its own nginx config file, `deploy/nginx-rssflenski.conf`: it
+serves only the statically generated feed files from the web container
+(`/daily.xml`, `/weekly.xml`, `/monthly.xml`; the root and `/feed.xml`
+serve the weekly digest). On the server it is a separate site file —
+install it as `/etc/nginx/sites-available/rssflenski.hendrikgoebel.de`
+and symlink it into `sites-enabled`, which also allows the certificate
+to be obtained before the file is enabled (see the header of that
+file).
 
 The search UI is mounted under `/search`: the prefix is stripped and the
 request goes to the web container, which serves the static files at `/`.
