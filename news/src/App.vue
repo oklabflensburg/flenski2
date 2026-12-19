@@ -1,13 +1,21 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import SelectButton from 'primevue/selectbutton'
+import Select from 'primevue/select'
 import Button from 'primevue/button'
 import Card from 'primevue/card'
 import Tag from 'primevue/tag'
 import Message from 'primevue/message'
 import Skeleton from 'primevue/skeleton'
 import { useToast } from 'primevue/usetoast'
-import { PERIODS, fetchFeed, formatDate } from './api'
+import {
+  PERIODS,
+  fetchArchiveIndex,
+  fetchArchivedFeed,
+  fetchFeed,
+  formatDate,
+  formatRange,
+} from './api'
 
 const toast = useToast()
 
@@ -19,11 +27,30 @@ const items = ref([])
 const loading = ref(false)
 const error = ref(null)
 
+// --- time navigation -----------------------------------------------------
+// The archive index lists every stored digest per period (newest
+// first); `editionFile` selects which one is shown (null = the current
+// feed file, which always carries the latest digest).
+const archiveIndex = ref(null)
+const editions = computed(() => {
+  const current = { value: null, label: 'Aktuell' }
+  const archived = (archiveIndex.value?.[period.value] ?? []).map(
+    (entry) => ({
+      value: entry,
+      label: formatRange(period.value, entry.start, entry.end),
+    }),
+  )
+  return [current, ...archived]
+})
+const editionFile = ref(null)
+
 async function load() {
   loading.value = true
   error.value = null
   try {
-    items.value = await fetchFeed(period.value)
+    items.value = editionFile.value
+      ? await fetchArchivedFeed(editionFile.value)
+      : await fetchFeed(period.value)
   } catch (err) {
     error.value =
       'Der Rückblick konnte nicht geladen werden. Vielleicht besteht gerade keine Verbindung – bitte erneut versuchen.'
@@ -38,8 +65,15 @@ async function load() {
   }
 }
 
-watch(period, load)
-onMounted(load)
+watch(period, () => {
+  editionFile.value = null
+  load()
+})
+watch(editionFile, load)
+onMounted(async () => {
+  load()
+  archiveIndex.value = await fetchArchiveIndex()
+})
 </script>
 
 <template>
@@ -73,6 +107,16 @@ onMounted(load)
     />
 
     <p class="hint">{{ activePeriod.heading }} · {{ activePeriod.hint }}</p>
+
+    <Select
+      v-if="editions.length > 1"
+      v-model="editionFile"
+      :options="editions"
+      option-label="label"
+      option-value="value"
+      aria-label="Zeitraum in der Auswahl zurückblättern"
+      class="edition-select"
+    />
 
     <Message severity="info" :closable="false" class="disclaimer">
       Diese Zusammenfassungen wurden von einer KI auf Basis von Dokumenten

@@ -240,14 +240,31 @@ are public; the generator itself is not exposed over HTTP.
 `FEED_BASE_URL` (default `https://rssflenski.hendrikgoebel.de`) sets the
 public URL the feeds use for their self-reference.
 
+Every generated digest is also **archived** (same cron runs): a stored
+copy at `data/rss/archive/<period>/<period>-<period_start>.xml` plus a
+shared index `data/rss/archive/index.json` (newest first, updated
+atomically). The feed files themselves keep carrying only the latest
+digest, as RSS readers expect — the archive is what lets FlensNews
+offer a "go back in time" selection; it fills up with the cron runs.
+The digests link to the source documents in the
+Ratsinformationssystem wherever the research found URLs (meeting
+headings, Anträge and Beschlüsse), and when nothing happened in a
+period, the model is instructed to keep the summary to one or two
+sentences.
+
 ### FlensNews (news PWA)
 
 **FlensNews** is the news website for citizens: a German, mobile-first
 **PWA** (Vue 3 + PrimeVue) that displays the RSS digests — Tages-,
-Wochen- und Monatsrückblick — in a readable card view. It can be
-installed as an app on the phone ("Zum Startbildschirm hinzufügen" /
-"Add to Home Screen"); the app shell is precached by a service worker,
-so it starts offline and shows the last fetched digest.
+Wochen- und Monatsrückblick — in a readable card view. Links to the
+source documents (sitzungen, Anträge, Beschlüsse) are rendered
+directly in the articles. A selector under the period buttons lets
+users go back in time: every digest is archived (see above) and the
+app lists the stored editions per period ("Aktuell" plus the dated
+back issues). The PWA can be installed as an app on the phone ("Zum
+Startbildschirm hinzufügen" / "Add to Home Screen"); the app shell is
+precached by a service worker, so it starts offline and shows the last
+fetched digest.
 
 The app lives in `news/` (Vite build inside the Docker image, no local
 Node tooling needed). Its `news` container serves the built app and

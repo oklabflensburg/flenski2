@@ -35,16 +35,24 @@ mode via the .prod marker file):
 Each file is written atomically (temp file + rename), so feed readers
 never see a half-written file; on failure the previous file stays and
 the exit code is non-zero.
+
+Every generated digest is ALSO stored in an archive (archive/<period>/
+<period>-<period_start>.xml plus a shared archive/index.json, newest
+first) so the FlensNews PWA can offer older periods in its "go back in
+time" selection; the feed files themselves keep carrying only the
+latest digest, as RSS readers expect.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import logging
 import os
 import sys
 import time
+from datetime import datetime
 
 # The chat image places the modules (rag.py, rss.py) next to this script
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -52,9 +60,68 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mistralai.client import Mistral
 from pydantic import ValidationError
 
-from rss import PERIODS, FEED_BASE_URL, generate_digest, render_feed
+from rss import (BERLIN, PERIODS, FEED_BASE_URL, generate_digest,
+                 render_feed)
 
 DEFAULT_OUTPUT_DIR = os.environ.get("RSS_OUTPUT_DIR", "/out")
+
+# Directory (relative to the output dir) holding one stored copy of
+# every generated digest so FlensNews can offer older periods:
+#   archive/<period>/<period>-<period_start>.xml   stored feed
+#   archive/index.json                             index (newest first)
+# Both are served by the news container under /rss/archive/.
+ARCHIVE_DIR = "archive"
+
+
+def archive_digest(output_dir: str, period: str, digest, xml: str) -> str:
+    """Store the generated digest in the archive and update the index.
+
+    The current feed file (feed_<period>.xml) keeps carrying only the
+    LATEST digest — RSS readers see one updatable entry per period, as
+    before. The archive instead keeps every generated digest forever
+    (regenerating the same period overwrites its entry, keyed by
+    period_start), which is what lets the FlensNews PWA offer a "go
+    back in time" selection. Both the stored XML and the index are
+    written atomically (temp file + rename)."""
+    archive_root = os.path.join(os.path.abspath(output_dir), ARCHIVE_DIR)
+    period_dir = os.path.join(archive_root, period)
+    os.makedirs(period_dir, exist_ok=True)
+
+    # Stored copy of this digest's feed, keyed by its window start
+    name = f"{period}-{digest.period_start}.xml"
+    stored = os.path.join(period_dir, name)
+    tmp = stored + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write(xml)
+    os.replace(tmp, stored)
+
+    # Shared index over all periods, newest first
+    index_path = os.path.join(archive_root, "index.json")
+    index: dict = {}
+    if os.path.exists(index_path):
+        try:
+            with open(index_path, encoding="utf-8") as fh:
+                index = json.load(fh)
+        except (json.JSONDecodeError, OSError):
+            logging.getLogger("flenski.rss").warning(
+                "archive index unreadable, rebuilding it")
+            index = {}
+    entries = {entry["start"]: entry
+               for entry in index.get(period, []) if "start" in entry}
+    entries[digest.period_start] = {
+        "start": digest.period_start,
+        "end": digest.period_end,
+        "generated_at": datetime.now(BERLIN).isoformat(timespec="seconds"),
+        "file": f"{ARCHIVE_DIR}/{period}/{name}",
+    }
+    index[period] = sorted(entries.values(),
+                           key=lambda entry: entry["start"], reverse=True)
+    tmp = index_path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(index, fh, ensure_ascii=False, indent=2)
+        fh.write("\n")
+    os.replace(tmp, index_path)
+    return stored
 
 
 def generate_one(period: str, output_dir: str) -> int:
@@ -77,10 +144,14 @@ def generate_one(period: str, output_dir: str) -> int:
         fh.write(xml)
     os.replace(tmp, output)   # atomic: readers never see a partial file
 
+    # Keep a copy in the archive (basis for the FlensNews history view)
+    archived = archive_digest(output_dir, period, digest, xml)
+
     tokens = usage["prompt"] + usage["completion"]
     print(f"[{period}] RSS digest written to {output} "
           f"({len(digest.meetings)} meetings, {usage['prompt']}+"
           f"{usage['completion']} tokens, {time.perf_counter() - started:.1f}s)")
+    print(f"[{period}] archived to {archived}")
     return tokens
 
 

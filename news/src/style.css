@@ -61,6 +61,12 @@ body {
   justify-self: stretch;
 }
 
+/* time navigation: pick a stored digest (newest first) */
+.edition-select {
+  width: 100%;
+  max-width: 22rem;
+}
+
 .hint {
   margin: -0.25rem 0 0;
   font-size: 0.85rem;

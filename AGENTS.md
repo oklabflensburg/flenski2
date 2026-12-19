@@ -34,7 +34,9 @@ scrape.py ──▶ data/documents.json ──▶ scripts/ingest.py ──▶ Qd
   container — publicly at `rssflenski.hendrikgoebel.de`, no basic auth;
   run via cron with its own schedule per period — daily every morning,
   weekly on Monday morning, monthly on the 1st of the month — see
-  `scripts/generate_rss.py`).
+  `scripts/generate_rss.py`). Every generated digest is also archived
+  (`data/rss/archive/<period>/<period>-<start>.xml` plus `index.json`,
+  newest first), which FlensNews uses for its time navigation.
 - `api/` – FastAPI: `POST /search` (hybrid/lexical/semantic modes, filters,
   recency boost), `/health`, `/stats` dashboard. Request tracking in
   `api/stats/tracking.py`, SQLite at `data/stats.db` (pruned after 90 days; chat
@@ -42,8 +44,9 @@ scrape.py ──▶ data/documents.json ──▶ scripts/ingest.py ──▶ Qd
 - `web/` – static German search UI served by nginx, proxies the API.
 - `news/` – FlensNews: German, mobile-first news PWA (Vue 3 + PrimeVue,
   Vite build runs inside the Docker image build). Displays the RSS
-  digests; its nginx container mounts `data/rss` at `/rss/` so the app
-  fetches the feeds same-origin (no CORS). Public at
+  digests with source-document links, plus a time navigation over the
+  digest archive; its nginx container mounts `data/rss` at `/rss/` so
+  the app fetches everything same-origin (no CORS). Public at
   `flensnews.hendrikgoebel.de`, no basic auth (site file:
   `deploy/nginx-flensnews.conf`).
 - `chat/` – Flenski backend: spawns the MCP server per request, exposes

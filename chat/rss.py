@@ -79,11 +79,21 @@ DIGEST_ADDON = (
     "betreffen. Schreibe mehrere Absätze – nicht nur eine kurze "
     "Übersicht; die Einzelheiten stehen zusätzlich strukturiert in "
     "'meetings'.\n"
-    "- Am Ende gibst du das Ergebnis als strukturiertes JSON zurück, das "
-    "dem geforderten Schema folgt. Nutze leere Listen, wenn es zu einem "
-    "Punkt nichts gibt, und null für unbekannte optionale Felder.\n"
-    "- Übernehme Bezeichnungen, Ergebnisse und Dokument-URLs wörtlich "
-    "aus den Werkzeugergebnissen, erfinde nichts."
+    "- GAB ES NICHTS im Zeitraum (keine Sitzungen, Anträge oder "
+    "Beschlüsse), halte 'summary' SEHR KURZ: nur ein bis zwei Sätze "
+    "ohne Fülltext, ohne Hinweise und ohne Empfehlungen – z. B. "
+    "'Im Zeitraum X fanden keine öffentlichen Sitzungen statt; es "
+    "wurden keine Anträge oder Beschlüsse veröffentlicht.' Nutze dann "
+    "meetings: [].\n"
+    "- Übernehme Bezeichnungen und Ergebnisse wörtlich aus den "
+    "Werkzeugergebnissen, erfinde nichts.\n"
+    "- Wenn zu einer Sitzung, einem Antrag oder einem Beschluss eine "
+    "URL aus den Werkzeugergebnissen bekannt ist, trage sie in das "
+    "jeweilige 'source_url'-Feld ein (sonst null), damit Leser das "
+    "Originaldokument öffnen können.\n"
+    "- Gib das Ergebnis als strukturiertes JSON zurück, das dem "
+    "geforderten Schema folgt. Nutze leere Listen, wenn es zu einem "
+    "Punkt nichts gibt, und null für unbekannte optionale Felder."
 )
 
 
@@ -96,12 +106,14 @@ class DigestMotion(BaseModel):
     """Ein Antrag der Sitzung (Beschlussvorlage / Drucksache)."""
     title: str
     decision: str | None = None   # Ergebnis, falls bereits entschieden
+    source_url: str | None = None  # URL des Dokuments, falls bekannt
 
 
 class DigestDecision(BaseModel):
     """Ein Beschluss der Sitzung."""
     title: str
     result: str | None = None     # z. B. 'einstimmig beschlossen', 'abgelehnt'
+    source_url: str | None = None  # URL des Dokuments, falls bekannt
 
 
 class DigestMeeting(BaseModel):
@@ -147,8 +159,9 @@ DIGEST_SCHEMA = {
                             "properties": {
                                 "title": {"type": "string"},
                                 "decision": _nullable({"type": "string"}),
+                                "source_url": _nullable({"type": "string"}),
                             },
-                            "required": ["title", "decision"],
+                            "required": ["title", "decision", "source_url"],
                             "additionalProperties": False,
                         },
                     },
@@ -159,8 +172,9 @@ DIGEST_SCHEMA = {
                             "properties": {
                                 "title": {"type": "string"},
                                 "result": _nullable({"type": "string"}),
+                                "source_url": _nullable({"type": "string"}),
                             },
-                            "required": ["title", "result"],
+                            "required": ["title", "result", "source_url"],
                             "additionalProperties": False,
                         },
                     },
@@ -301,29 +315,43 @@ def _summary_html(summary: str) -> str:
 
 
 def _ul(heading: str, items: list[str]) -> str:
+    """Heading + bullet list. `items` must already be safe HTML (use
+    _link/escape on raw text before passing it in)."""
     if not items:
         return ""
-    lis = "".join(f"<li>{escape(item)}</li>" for item in items)
+    lis = "".join(f"<li>{item}</li>" for item in items)
     return f"<h4>{escape(heading)}</h4><ul>{lis}</ul>"
+
+
+def _link(text: str, url: str | None) -> str:
+    """Escaped text, as a link to the source document if one is known."""
+    text = escape(text)
+    if not url:
+        return text
+    return f'<a href="{escape(url)}">{text}</a>'
 
 
 def meeting_section(meeting: DigestMeeting) -> str:
     """One meeting as an HTML section inside the feed entry: heading
     (with a link to the source document if known) and the meeting's
-    topics, motions and decisions as lists."""
+    topics, motions and decisions as lists. Titles of motions and
+    decisions link to their source documents when the digest carries
+    a URL for them."""
     date_str = meeting.date or ""
     heading = escape(meeting.committee) + \
         (f" am {escape(date_str)}" if date_str else "")
     if meeting.source_url:
         heading = (f'<a href="{escape(meeting.source_url)}">{heading}</a>')
     parts = [
-        _ul("Themen", meeting.topics),
+        _ul("Themen", [escape(t) for t in meeting.topics]),
         _ul("Anträge", [
-            m.title + (f" — {m.decision}" if m.decision else "")
+            _link(m.title, m.source_url) +
+            (f" — {escape(m.decision)}" if m.decision else "")
             for m in meeting.motions
         ]),
         _ul("Beschlüsse", [
-            d.title + (f" — {d.result}" if d.result else "")
+            _link(d.title, d.source_url) +
+            (f" — {escape(d.result)}" if d.result else "")
             for d in meeting.decisions
         ]),
     ]
