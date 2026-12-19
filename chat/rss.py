@@ -357,7 +357,8 @@ def _summary_html(summary: str) -> str:
         return ""
     text = escape(summary)
     text = _MD_BOLD.sub(r"<strong>\1</strong>", text)
-    text = _MD_LINK.sub(r'<a href="\2">\1</a>', text)
+    text = _MD_LINK.sub(
+        r'<a href="\2" target="_blank" rel="noopener">\1</a>', text)
 
     html: list[str] = []
     paragraph: list[str] = []
@@ -391,13 +392,13 @@ def _summary_html(summary: str) -> str:
     return "".join(html)
 
 
-def _ul(heading: str, items: list[str]) -> str:
-    """Heading + bullet list. `items` must already be safe HTML (use
-    _link/escape on raw text before passing it in)."""
-    if not items:
+def _ul(heading: str, li_items: list[str]) -> str:
+    """Heading + bullet list. `li_items` must already be safe,
+    fully-rendered '<li>…</li>' strings (use _li_detail/_link +
+    escape on raw text first)."""
+    if not li_items:
         return ""
-    lis = "".join(f"<li>{item}</li>" for item in items)
-    return f"<h4>{escape(heading)}</h4><ul>{lis}</ul>"
+    return f"<h4>{escape(heading)}</h4><ul>{''.join(li_items)}</ul>"
 
 
 def _detail_html(text: str) -> tuple[bool, str]:
@@ -412,7 +413,8 @@ def _detail_html(text: str) -> tuple[bool, str]:
         return False, ""
     txt = escape(text)
     txt = _MD_BOLD.sub(r"<strong>\1</strong>", txt)
-    txt = _MD_LINK.sub(r'<a href="\2">\1</a>', txt)
+    txt = _MD_LINK.sub(
+        r'<a href="\2" target="_blank" rel="noopener">\1</a>', txt)
     lines = [line.strip() for line in txt.splitlines() if line.strip()]
     if len(lines) <= 1 and len(txt) <= 160:
         return False, txt   # short: stays inline after "title — "
@@ -457,11 +459,14 @@ def _li_detail(title_html: str, detail: str) -> str:
 
 
 def _link(text: str, url: str | None) -> str:
-    """Escaped text, as a link to the source document if one is known."""
+    """Escaped text, as a link to the source document if one is known.
+    Links open in a new tab (the feed is read in FlensNews; losing the
+    reading position to a navigation is annoying)."""
     text = escape(text)
     if not url:
         return text
-    return f'<a href="{escape(url)}">{text}</a>'
+    return (f'<a href="{escape(url)}" target="_blank" '
+            f'rel="noopener">{text}</a>')
 
 
 # Procedural agenda items that appear in the meeting minutes of every
@@ -496,29 +501,36 @@ def meeting_section(meeting: DigestMeeting) -> str:
     heading = escape(meeting.committee) + \
         (f" am {escape(date_str)}" if date_str else "")
     if meeting.source_url:
-        heading = (f'<a href="{escape(meeting.source_url)}">{heading}</a>')
+        heading = (f'<a href="{escape(meeting.source_url)}" '
+                   f'target="_blank" rel="noopener">{heading}</a>')
     # What the meeting was about, in 1-3 sentences, before the lists
     meeting_summary = escape(meeting.summary or "").strip()
     parts = []
     if meeting_summary:
         parts.append(f"<p>{meeting_summary}</p>")
 
+    # Entries without a title would render as empty bullets — drop them
+    topics = [t for t in meeting.topics
+              if t.title and t.title.strip()
+              and not _is_procedural_topic(t.title)]
+    motions = [m for m in meeting.motions
+               if m.title and m.title.strip()]
+    decisions = [d for d in meeting.decisions
+                 if d.title and d.title.strip()]
+
     # every topic links to its source document; without a topic URL
     # the meeting's document is the best available source.
-    # Procedural agenda items (Bestätigung der Tagesordnung, ...)
-    # are never content and are filtered out.
     parts.append(_ul("Themen", [
-        _link(t.title, t.source_url or meeting.source_url)
-        for t in meeting.topics
-        if not _is_procedural_topic(t.title)
+        f"<li>{_link(t.title, t.source_url or meeting.source_url)}</li>"
+        for t in topics
     ]))
     parts.append(_ul("Anträge", [
         _li_detail(_link(m.title, m.source_url), m.decision)
-        for m in meeting.motions
+        for m in motions
     ]))
     parts.append(_ul("Beschlüsse", [
         _li_detail(_link(d.title, d.source_url), d.result)
-        for d in meeting.decisions
+        for d in decisions
     ]))
     sections = "".join(parts)
     if not sections:
