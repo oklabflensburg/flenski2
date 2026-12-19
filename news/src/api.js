@@ -25,6 +25,25 @@ export const PERIODS = [
   },
 ]
 
+function nodeToHtml(node) {
+  return node.nodeType === 1 // element
+    ? new XMLSerializer().serializeToString(node)
+    : node.textContent
+}
+
+function getDescription(el) {
+  if (!el) return ''
+  const nodes = Array.from(el.childNodes)
+  // Older feed files embed the digest HTML as raw XML child elements
+  // (<description><p>…</p><h3>…</h3></description>); newer files carry
+  // it as escaped text / CDATA. Serialize the children in the first
+  // case so the HTML structure survives, take the text in the second.
+  if (nodes.some((n) => n.nodeType === 1)) {
+    return nodes.map(nodeToHtml).join('')
+  }
+  return el.textContent.trim()
+}
+
 function parseItem(itemEl) {
   const get = (tag) =>
     itemEl.getElementsByTagName(tag)[0]?.textContent?.trim() ?? ''
@@ -34,7 +53,9 @@ function parseItem(itemEl) {
     link: get('link'),
     guid: get('guid'),
     pubDate: pubDate ? new Date(pubDate) : null,
-    description: get('description'),
+    description: getDescription(
+      itemEl.getElementsByTagName('description')[0],
+    ),
   }
 }
 

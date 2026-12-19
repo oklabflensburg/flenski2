@@ -104,35 +104,51 @@ body {
 
 /* --- digest content (HTML from the feed description) --------------------- */
 
-.digest :is(h1, h2, h3, h4) {
-  margin: 1.25em 0 0.5em;
+.digest {
+  font-size: 0.95rem;
+}
+
+/* the model's summary paragraphs */
+.digest > p {
+  margin: 0 0 0.9em;
+  line-height: 1.65;
+  overflow-wrap: break-word;
+}
+
+/* meeting sections: heading with a separator line above */
+.digest h3 {
+  display: block;
+  margin: 1.4em 0 0.6em;
+  padding-top: 1em;
+  border-top: 1px solid var(--p-content-border-color, #e2e8f0);
+  font-size: 1.05rem;
+  font-weight: 700;
   line-height: 1.3;
 }
 
-.digest :is(h1, h2) {
-  font-size: 1.1rem;
-}
-
-.digest h3,
+/* list group headings (Themen, Anträge, Beschlüsse) */
 .digest h4 {
-  font-size: 1rem;
-}
-
-.digest p {
-  margin: 0 0 0.85em;
-  line-height: 1.6;
-  overflow-wrap: break-word;
+  margin: 1em 0 0.35em;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--p-text-muted-color, #64748b);
 }
 
 .digest ul,
 .digest ol {
-  margin: 0 0 0.85em;
-  padding-left: 1.25em;
+  margin: 0 0 0.9em;
+  padding-left: 1.3em;
   line-height: 1.6;
 }
 
 .digest li {
-  margin-bottom: 0.35em;
+  margin-bottom: 0.4em;
+}
+
+.digest li::marker {
+  color: var(--p-primary-color, #1d4ed8);
 }
 
 .digest a {
@@ -141,6 +157,12 @@ body {
 
 .digest strong {
   font-weight: 700;
+}
+
+.digest :is(h1, h2) {
+  margin: 1.25em 0 0.5em;
+  line-height: 1.3;
+  font-size: 1.1rem;
 }
 
 .digest :last-child {

@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from datetime import date, datetime, timedelta
 from email.utils import format_datetime
 from typing import Any
@@ -279,6 +280,26 @@ async def generate_digest(client: Mistral,
 # RSS 2.0 rendering
 # ---------------------------------------------------------------------------
 
+# Markdown-style links in the model's summary ([text](url)) become real
+# HTML links. Applied AFTER escaping, so the injected <a> tags stay
+# intact while the surrounding text is safe. Bracket characters are
+# not escaped by xml.sax.saxutils.escape, so the pattern survives.
+_MD_LINK = re.compile(r"\[([^\]\n]+)\]\((https?://[^\s)]+)\)")
+
+
+def _summary_html(summary: str) -> str:
+    """The digest summary as HTML: one <p> per paragraph (blank-line
+    separated), with markdown-style links converted to <a> tags."""
+    if not summary:
+        return ""
+    text = escape(summary)
+    text = _MD_LINK.sub(r'<a href="\2">\1</a>', text)
+    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
+    if not paragraphs:
+        paragraphs = [text.strip()]
+    return "".join(f"<p>{p}</p>" for p in paragraphs)
+
+
 def _ul(heading: str, items: list[str]) -> str:
     if not items:
         return ""
@@ -327,9 +348,13 @@ def render_feed(digest: Digest, base_url: str,
     feed_url = escape(base_url.rstrip("/") + f"/{period}.xml")
     period_range = f"{escape(digest.period_start)} bis {escape(digest.period_end)}"
 
-    # Entry content: the (long) summary, then one section per meeting
-    # (newest first) with topics, motions and decisions.
-    description = f"<p>{escape(digest.summary)}</p>"
+    # Entry content: the (long) summary — one <p> per paragraph — then
+    # one section per meeting (newest first) with topics, motions and
+    # decisions. The HTML goes into the XML inside a CDATA section
+    # (standard RSS practice for HTML descriptions, and it keeps the
+    # already-escaped text intact); `]]>` cannot occur because every
+    # `>` in text position is escaped.
+    description = _summary_html(digest.summary)
     meetings = sorted(digest.meetings, key=lambda m: m.date or "",
                       reverse=True)
     for meeting in meetings:
@@ -339,7 +364,7 @@ def render_feed(digest: Digest, base_url: str,
         "    <item>\n"
         f"      <title>{label}: {period_range}</title>\n"
         f"      <link>{feed_url}</link>\n"
-        f"      <description>{description}</description>\n"
+        f"      <description><![CDATA[{description}]]></description>\n"
         f"      <guid isPermaLink=\"false\">flenski-{period}-"
         f"{escape(digest.period_start)}</guid>\n"
         f"      <pubDate>{format_datetime(built_at)}</pubDate>\n"

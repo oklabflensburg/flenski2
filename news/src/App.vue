@@ -136,16 +136,6 @@ onMounted(load)
             <!-- eslint-disable-next-line vue/no-v-html -->
             <div class="digest" v-html="item.description"></div>
           </template>
-          <template v-if="item.link" #footer>
-            <a :href="item.link" target="_blank" rel="noopener">
-              <Button
-                label="Im RSS-Feed ansehen"
-                icon="pi pi-external-link"
-                text
-                size="small"
-              />
-            </a>
-          </template>
         </Card>
       </div>
     </main>
