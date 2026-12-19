@@ -71,7 +71,10 @@ DIGEST_ADDON = (
     "\n\nZusatz für diese Aufgabe: Du erstellst den Rückblick für den "
     "RSS-Feed von Flenski.\n"
     "- Recherchiere mit mehreren gezielten Suchen im angegebenen "
-    "Zeitraum: Sitzungen und ihre Themen, Anträge und Beschlüsse.\n"
+    "Zeitraum: Sitzungen und ihre Themen, Anträge und Beschlüsse. "
+    "Liste als Themen NUR inhaltliche Punkte – KEINE prozeduralen "
+    "Tagesordnungspunkte wie 'Bestätigung der Tagesordnung', "
+    "'Feststellung der Beschlussfähigkeit' oder 'Begrüßung'.\n"
     "- Das Feld 'summary' folgt IMMER genau dieser Struktur – ohne "
     "Ausnahme, immer wenn es Sitzungen oder Inhalte gab:\n"
     "  1. EIN kurzer Einleitungssatz, der den Zeitraum in einem Satz "
@@ -388,6 +391,28 @@ def _link(text: str, url: str | None) -> str:
     return f'<a href="{escape(url)}">{text}</a>'
 
 
+# Procedural agenda items that appear in the meeting minutes of every
+# sitting but are no content — never listed as a topic, even when the
+# model puts them into the digest (prompt forbids them too; this is
+# the safety net).
+_PROCEDURAL_TOPICS = {
+    "bestätigung der tagesordnung",
+    "bestätigung des protokolls",
+    "begrüßung",
+    "feststellung der beschlussfähigkeit",
+    "tagesordnung",
+    "top: tagesordnung",
+}
+
+
+def _is_procedural_topic(title: str) -> bool:
+    normalized = title.strip().lower().rstrip(".:")
+    return (
+        normalized in _PROCEDURAL_TOPICS
+        or normalized.startswith("bestätigung der tagesordnung")
+    )
+
+
 def meeting_section(meeting: DigestMeeting) -> str:
     """One meeting as an HTML section inside the feed entry: heading
     (with a link to the source document if known) and the meeting's
@@ -401,10 +426,13 @@ def meeting_section(meeting: DigestMeeting) -> str:
         heading = (f'<a href="{escape(meeting.source_url)}">{heading}</a>')
     parts = [
         # every topic links to its source document; without a topic URL
-        # the meeting's document is the best available source
+        # the meeting's document is the best available source.
+        # Procedural agenda items (Bestätigung der Tagesordnung, ...)
+        # are never content and are filtered out.
         _ul("Themen", [
             _link(t.title, t.source_url or meeting.source_url)
             for t in meeting.topics
+            if not _is_procedural_topic(t.title)
         ]),
         _ul("Anträge", [
             _link(m.title, m.source_url) +

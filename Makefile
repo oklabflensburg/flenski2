@@ -32,6 +32,7 @@ menu: ## Interactive management menu (alternative to the individual targets)
 
 build: ## Build all local images (api, chat, mcp, scraper), pull the Qdrant image
 	$(COMPOSE) build --pull
+	$(COMPOSE) --profile rss build rss   # profiled service: NOT covered by the line above
 	$(COMPOSE) pull qdrant
 
 up: build ## Start Qdrant, the API, the search frontend and Flenski in the background
@@ -91,6 +92,7 @@ index-stats: ## Rebuild the index statistics cache (data/index_stats.json) from 
 	$(COMPOSE) run --rm scraper scripts/build_index_stats.py
 
 rss: ## Generate the RSS digests into data/rss/feed_<period>.xml (ARGS="--period daily"; default: all)
+	$(COMPOSE) --profile rss build rss   # always rebuild: deploys skip profiled images (stale code otherwise)
 	$(COMPOSE) run --rm rss python generate_rss.py --output-dir /out $(ARGS)
 
 mcp-test: ## Test the MCP server (stdio): list tools, health check, run a search
