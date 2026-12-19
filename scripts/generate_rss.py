@@ -4,9 +4,12 @@ Generate the RSS digests (data/rss/feed_<period>.xml).
 
 Cron job, not a web endpoint: the chat model researches a time window
 via the search tool and returns a structured digest (see chat/rss.py),
-which is rendered as RSS 2.0 and written to static files. The web
-container serves those files at /rss/<file> — publicly on their own
-subdomain, rssflenski.hendrikgoebel.de, without basic auth.
+which is rendered as RSS 2.0 and written to static files. Each feed
+carries exactly ONE entry per period — a detailed summary with all
+relevant details; the entry's guid is stable for the period, so a
+regenerated feed UPDATES the entry in feed readers. The web container
+serves those files at /rss/<file> — publicly on their own subdomain,
+rssflenski.hendrikgoebel.de, without basic auth.
 
 Periods (--period), each with its calendar-aligned window:
 

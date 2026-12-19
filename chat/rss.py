@@ -2,13 +2,16 @@
 """
 RSS digests of the Ratsinformationssystem.
 
-Library for scripts/generate_rss.py (run via cron, see scripts/cron_refresh.sh
-and the `rss` compose service): the chat model researches a time window
-(daily / weekly / monthly, see PERIODS) with the search tool (same agentic
-RAG as the interactive chat, see rag.py) and then returns a *structured*
-JSON digest (Mistral structured output via response_format) — meetings,
-topics, motions (Anträge) and decisions (Beschlüsse). The digest is
-rendered as RSS 2.0: one summary item plus one item per meeting.
+Library for scripts/generate_rss.py (run via cron, see the crontab in
+that script and the `rss` compose service): the chat model researches a
+time window (daily / weekly / monthly, see PERIODS) with the search tool
+(same agentic RAG as the interactive chat, see rag.py) and then returns
+a *structured* JSON digest (Mistral structured output via
+response_format) — meetings, topics, motions (Anträge) and decisions
+(Beschlüsse). The digest is rendered as RSS 2.0 with exactly ONE entry
+per period: a detailed summary plus the structured details of every
+meeting. The entry's guid is stable for the period, so a regenerated
+feed UPDATES the entry in feed readers instead of duplicating it.
 
 The rendered XML is written to static files (data/rss/feed_<period>.xml)
 that the web container serves at /rss/<file> — publicly on its own
@@ -68,6 +71,13 @@ DIGEST_ADDON = (
     "RSS-Feed von Flenski.\n"
     "- Recherchiere mit mehreren gezielten Suchen im angegebenen "
     "Zeitraum: Sitzungen und ihre Themen, Anträge und Beschlüsse.\n"
+    "- Das Feld 'summary' ist eine AUSFÜHRLICHE, bürgerfreundliche "
+    "Zusammenfassung des Zeitraums mit allen relevanten Details: jede "
+    "Sitzung mit Gremium und Datum, die behandelten Themen, alle "
+    "Anträge und Beschlüsse mit ihren Ergebnissen und wen sie "
+    "betreffen. Schreibe mehrere Absätze – nicht nur eine kurze "
+    "Übersicht; die Einzelheiten stehen zusätzlich strukturiert in "
+    "'meetings'.\n"
     "- Am Ende gibst du das Ergebnis als strukturiertes JSON zurück, das "
     "dem geforderten Schema folgt. Nutze leere Listen, wenn es zu einem "
     "Punkt nichts gibt, und null für unbekannte optionale Felder.\n"
@@ -269,18 +279,6 @@ async def generate_digest(client: Mistral,
 # RSS 2.0 rendering
 # ---------------------------------------------------------------------------
 
-def _rfc2822(day: str | None, fallback: datetime) -> str:
-    if day:
-        try:
-            dt = datetime.fromisoformat(day)
-            if dt.tzinfo is None:
-                dt = dt.replace(tzinfo=BERLIN)
-            return format_datetime(dt)
-        except ValueError:
-            pass
-    return format_datetime(fallback)
-
-
 def _ul(heading: str, items: list[str]) -> str:
     if not items:
         return ""
@@ -288,9 +286,15 @@ def _ul(heading: str, items: list[str]) -> str:
     return f"<h4>{escape(heading)}</h4><ul>{lis}</ul>"
 
 
-def meeting_item(meeting: DigestMeeting, built_at: datetime) -> str:
+def meeting_section(meeting: DigestMeeting) -> str:
+    """One meeting as an HTML section inside the feed entry: heading
+    (with a link to the source document if known) and the meeting's
+    topics, motions and decisions as lists."""
     date_str = meeting.date or ""
-    title = f"{meeting.committee}" + (f" am {date_str}" if date_str else "")
+    heading = escape(meeting.committee) + \
+        (f" am {escape(date_str)}" if date_str else "")
+    if meeting.source_url:
+        heading = (f'<a href="{escape(meeting.source_url)}">{heading}</a>')
     parts = [
         _ul("Themen", meeting.topics),
         _ul("Anträge", [
@@ -302,59 +306,52 @@ def meeting_item(meeting: DigestMeeting, built_at: datetime) -> str:
             for d in meeting.decisions
         ]),
     ]
-    description = "".join(parts) or "<p>Keine Themen gefunden.</p>"
-    guid = f"flenski-{escape(meeting.committee)}-{escape(date_str)}"
-    return (
-        "    <item>\n"
-        f"      <title>{escape(title)}</title>\n"
-        f"      <link>{escape(meeting.source_url or '')}</link>\n"
-        f"      <description>{description}</description>\n"
-        f"      <guid isPermaLink=\"false\">{guid}</guid>\n"
-        f"      <pubDate>{_rfc2822(meeting.date, built_at)}</pubDate>\n"
-        "    </item>\n"
-    )
+    sections = "".join(parts)
+    if not sections:
+        return ""
+    return f"<h3>{heading}</h3>{sections}"
 
 
 def render_feed(digest: Digest, base_url: str,
                 period: str = "weekly") -> str:
-    """RSS 2.0 XML: a summary item for the period, then one item per
-    meeting (newest first). base_url is the public URL of the feed."""
+    """RSS 2.0 XML with EXACTLY ONE entry per period: the detailed
+    summary plus the structured details of every meeting, all in the
+    entry's description. The guid is stable for the period, so a
+    regenerated feed UPDATES the existing entry in feed readers (new
+    pubDate/lastBuildDate) instead of adding a duplicate."""
     label = PERIODS[period]["label"]
     built_at = datetime.now(BERLIN)
-    channel_link = escape(base_url.rstrip("/") + "/")
+    # The feed's own public URL, e.g.
+    # https://rssflenski.hendrikgoebel.de/weekly.xml (see deploy/
+    # nginx-rssflenski.conf) — used for the channel and the entry.
+    feed_url = escape(base_url.rstrip("/") + f"/{period}.xml")
     period_range = f"{escape(digest.period_start)} bis {escape(digest.period_end)}"
+
+    # Entry content: the (long) summary, then one section per meeting
+    # (newest first) with topics, motions and decisions.
+    description = f"<p>{escape(digest.summary)}</p>"
+    meetings = sorted(digest.meetings, key=lambda m: m.date or "",
+                      reverse=True)
+    for meeting in meetings:
+        description += meeting_section(meeting)
+
     items = (
         "    <item>\n"
         f"      <title>{label}: {period_range}</title>\n"
-        f"      <link>{channel_link}</link>\n"
-        f"      <description>{escape(digest.summary)}</description>\n"
+        f"      <link>{feed_url}</link>\n"
+        f"      <description>{description}</description>\n"
         f"      <guid isPermaLink=\"false\">flenski-{period}-"
         f"{escape(digest.period_start)}</guid>\n"
         f"      <pubDate>{format_datetime(built_at)}</pubDate>\n"
         "    </item>\n"
     )
-    for meeting in sorted(digest.meetings, key=lambda m: m.date or "",
-                          reverse=True):
-        items += meeting_item(meeting, built_at)
-    if not digest.meetings:
-        items += (
-            "    <item>\n"
-            f"      <title>Keine Sitzungen: {label} {period_range}</title>\n"
-            f"      <link>{channel_link}</link>\n"
-            "      <description>In dem betreffenden Zeitraum wurden keine "
-            "Sitzungen gefunden.</description>\n"
-            f"      <guid isPermaLink=\"false\">flenski-{period}-keine-"
-            f"sitzungen-{escape(digest.period_start)}</guid>\n"
-            f"      <pubDate>{format_datetime(built_at)}</pubDate>\n"
-            "    </item>\n"
-        )
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<rss version="2.0">\n'
         "  <channel>\n"
         f"    <title>Flenski – {label} aus dem Ratsinformationssystem"
         " Flensburg</title>\n"
-        f"    <link>{channel_link}</link>\n"
+        f"    <link>{feed_url}</link>\n"
         "    <description>Sitzungen, Themen, Anträge und Beschlüsse – "
         "automatisch recherchiert von Flenski, dem KI-Assistenten für "
         "die Flensburger Stadtpolitik.</description>\n"

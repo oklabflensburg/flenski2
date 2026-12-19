@@ -208,9 +208,14 @@ crontab entries above) asks the chat model which meetings, topics,
 motions (Anträge) and decisions (Beschlüsse) a time window brought; the
 model researches the question with the same agentic search as the chat,
 returns a **structured** digest (JSON schema enforced by Mistral's
-structured output) and the result is rendered as RSS 2.0 — one summary
-item plus one item per meeting — into `data/rss/`
-(`scripts/generate_rss.py`, library in `chat/rss.py`).
+structured output) and the result is rendered as RSS 2.0 into
+`data/rss/` (`scripts/generate_rss.py`, library in `chat/rss.py`).
+Each feed carries exactly **one entry per period**: a detailed, longer
+summary of the whole window plus the structured details of every
+meeting (topics, motions, decisions, source links). The entry's guid is
+stable for its period, so a regenerated feed **updates** the existing
+entry in feed readers (new `pubDate`/`lastBuildDate`) instead of
+adding a duplicate.
 
 The period is a parameter (`ARGS="--period daily"` for a single feed,
 `all` regenerates every feed). Each feed has a calendar-aligned window
