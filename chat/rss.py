@@ -72,19 +72,20 @@ DIGEST_ADDON = (
     "RSS-Feed von Flenski.\n"
     "- Recherchiere mit mehreren gezielten Suchen im angegebenen "
     "Zeitraum: Sitzungen und ihre Themen, Anträge und Beschlüsse.\n"
-    "- Das Feld 'summary' ist eine KURZE, bürgerfreundliche "
-    "Zusammenfassung des Zeitraums, konzentriert auf die wichtigen "
-    "Fakten. Schreibe KEINE Einleitungs- oder Schlussfloskeln und "
-    "erwähne NICHT, dass etwas stattgefunden hat ('Im November fanden "
-    "mehrere Sitzungen statt') – liste stattdessen direkt auf, was "
-    "behandelt wurde. Keine Füllwörter, keine Hinweise an die Leser; "
-    "die Einzelheiten stehen zusätzlich strukturiert in 'meetings'.\n"
-    "- Sobald etwas aufgezählt wird (Sitzungen, Themen, Anträge, "
-    "Beschlüsse), benutze IMMER Aufzählungspunkte: eine kurze "
-    "Überleitung wie 'Im Zeitraum wurden folgende Themen behandelt:' "
-    "und darunter je Zeile EIN Eintrag, beginnend mit '- ', mit den "
-    "wichtigen Fakten (Gremium, Datum, Thema, Ergebnis, wen es "
-    "betrifft).\n"
+    "- Das Feld 'summary' folgt IMMER genau dieser Struktur – ohne "
+    "Ausnahme, immer wenn es Sitzungen oder Inhalte gab:\n"
+    "  1. EIN kurzer Einleitungssatz, der den Zeitraum in einem Satz "
+    "zusammenfasst (wichtigste Entwicklung; KEINE Floskeln, NICHT "
+    "erwähnen, dass Sitzungen 'stattgefunden haben').\n"
+    "  2. Danach Aufzählungspunkte: jede Zeile beginnt mit '- ', ein "
+    "Eintrag pro Sitzung – Gremium und Datum, die wichtigsten "
+    "Themen, Anträge und Beschlüsse mit ihren Ergebnissen und wen es "
+    "betrifft.\n"
+    "  3. Nur WENN es übergreifende Zusammenhänge gibt: ein kurzer "
+    "Absatz danach.\n"
+    "  Kein Fließtext mit mehreren Sätzen in Folge – Aufzählungen "
+    "IMMER als '- '-Liste. Keine Füllwörter, keine Schlussfloskeln, "
+    "keine Hinweise an die Leser.\n"
     "- GAB ES NICHTS im Zeitraum (keine Sitzungen, Anträge oder "
     "Beschlüsse), halte 'summary' SEHR KURZ: nur ein bis zwei Sätze "
     "ohne Fülltext, ohne Hinweise und ohne Empfehlungen – z. B. "
@@ -323,6 +324,9 @@ async def generate_digest(client: Mistral,
 # not escaped by xml.sax.saxutils.escape, so the pattern survives.
 _MD_LINK = re.compile(r"\[([^\]\n]+)\]\((https?://[^\s)]+)\)")
 
+# Markdown bold (**text**) becomes <strong>
+_MD_BOLD = re.compile(r"\*\*([^*\n]+)\*\*")
+
 
 def _summary_html(summary: str) -> str:
     """The digest summary as HTML: bullet lines ('- ' / '* ') become a
@@ -332,6 +336,7 @@ def _summary_html(summary: str) -> str:
     if not summary:
         return ""
     text = escape(summary)
+    text = _MD_BOLD.sub(r"<strong>\1</strong>", text)
     text = _MD_LINK.sub(r'<a href="\2">\1</a>', text)
 
     html: list[str] = []
