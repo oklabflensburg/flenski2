@@ -75,15 +75,23 @@ DIGEST_ADDON = (
     "Liste als Themen NUR inhaltliche Punkte – KEINE prozeduralen "
     "Tagesordnungspunkte wie 'Bestätigung der Tagesordnung', "
     "'Feststellung der Beschlussfähigkeit' oder 'Begrüßung'.\n"
+    "- Jede Sitzung in 'meetings' bekommt im Feld 'summary' eine "
+    "KURZE Beschreibung in 1–3 Sätzen: WORUM ging es in der Sitzung – "
+    "Anlass, behandelte Fragen und die Tendenz der Ergebnisse, "
+    "bürgerfreundlich und ohne Fachjargon. KEINE reine Aufzählung von "
+    "Anträgen und Beschlüssen; die strukturierten Listen (topics, "
+    "motions, decisions) ergänzen die Zusammenfassung nur.\n"
     "- Das Feld 'summary' folgt IMMER genau dieser Struktur – ohne "
     "Ausnahme, immer wenn es Sitzungen oder Inhalte gab:\n"
     "  1. EIN kurzer Einleitungssatz, der den Zeitraum in einem Satz "
     "zusammenfasst (wichtigste Entwicklung; KEINE Floskeln, NICHT "
     "erwähnen, dass Sitzungen 'stattgefunden haben').\n"
     "  2. Danach Aufzählungspunkte: jede Zeile beginnt mit '- ', ein "
-    "Eintrag pro Sitzung – Gremium und Datum, die wichtigsten "
-    "Themen, Anträge und Beschlüsse mit ihren Ergebnissen und wen es "
-    "betrifft.\n"
+    "Eintrag pro Sitzung – Gremium und Datum und in kurzen Worten, "
+    "WORUM es in der Sitzung ging (Anlass, zentrale Fragen, "
+    "wesentliche Ergebnisse); nur bei Bedarf die wichtigsten "
+    "Anträge/Beschlüsse mit Ergebnis. Die Auflistung ist KEINE reine "
+    "Antrags- und Beschlussliste.\n"
     "  3. Nur WENN es übergreifende Zusammenhänge gibt: ein kurzer "
     "Absatz danach.\n"
     "  Kein Fließtext mit mehreren Sätzen in Folge – Aufzählungen "
@@ -135,6 +143,7 @@ class DigestDecision(BaseModel):
 class DigestMeeting(BaseModel):
     committee: str
     date: str | None = None       # YYYY-MM-DD
+    summary: str = ""            # kurz: worum es in der Sitzung ging
     source_url: str | None = None  # URL eines Sitzungsdokuments (aus den
                                    # Werkzeugergebnissen, nie erfinden)
     topics: list[DigestTopic] = Field(default_factory=list)
@@ -166,6 +175,7 @@ DIGEST_SCHEMA = {
                 "properties": {
                     "committee": {"type": "string"},
                     "date": _nullable({"type": "string"}),
+                    "summary": {"type": "string"},
                     "source_url": _nullable({"type": "string"}),
                     "topics": {
                         "type": "array",
@@ -206,7 +216,8 @@ DIGEST_SCHEMA = {
                         },
                     },
                 },
-                "required": ["committee", "date", "source_url", "topics",
+                "required": ["committee", "date", "summary", "source_url",
+                             "topics",
                              "motions", "decisions"],
                 "additionalProperties": False,
             },
@@ -424,27 +435,31 @@ def meeting_section(meeting: DigestMeeting) -> str:
         (f" am {escape(date_str)}" if date_str else "")
     if meeting.source_url:
         heading = (f'<a href="{escape(meeting.source_url)}">{heading}</a>')
-    parts = [
-        # every topic links to its source document; without a topic URL
-        # the meeting's document is the best available source.
-        # Procedural agenda items (Bestätigung der Tagesordnung, ...)
-        # are never content and are filtered out.
-        _ul("Themen", [
-            _link(t.title, t.source_url or meeting.source_url)
-            for t in meeting.topics
-            if not _is_procedural_topic(t.title)
-        ]),
-        _ul("Anträge", [
-            _link(m.title, m.source_url) +
-            (f" — {escape(m.decision)}" if m.decision else "")
-            for m in meeting.motions
-        ]),
-        _ul("Beschlüsse", [
-            _link(d.title, d.source_url) +
-            (f" — {escape(d.result)}" if d.result else "")
-            for d in meeting.decisions
-        ]),
-    ]
+    # What the meeting was about, in 1-3 sentences, before the lists
+    meeting_summary = escape(meeting.summary or "").strip()
+    parts = []
+    if meeting_summary:
+        parts.append(f"<p>{meeting_summary}</p>")
+
+    # every topic links to its source document; without a topic URL
+    # the meeting's document is the best available source.
+    # Procedural agenda items (Bestätigung der Tagesordnung, ...)
+    # are never content and are filtered out.
+    parts.append(_ul("Themen", [
+        _link(t.title, t.source_url or meeting.source_url)
+        for t in meeting.topics
+        if not _is_procedural_topic(t.title)
+    ]))
+    parts.append(_ul("Anträge", [
+        _link(m.title, m.source_url) +
+        (f" — {escape(m.decision)}" if m.decision else "")
+        for m in meeting.motions
+    ]))
+    parts.append(_ul("Beschlüsse", [
+        _link(d.title, d.source_url) +
+        (f" — {escape(d.result)}" if d.result else "")
+        for d in meeting.decisions
+    ]))
     sections = "".join(parts)
     if not sections:
         return ""
