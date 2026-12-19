@@ -170,6 +170,12 @@ body {
   margin-bottom: 0.4em;
 }
 
+/* nested lists inside a motion/decision entry */
+.digest li ul {
+  margin: 0.4em 0 0.5em;
+  padding-left: 1.2em;
+}
+
 .digest li::marker {
   color: var(--p-primary-color, #1d4ed8);
 }

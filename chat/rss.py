@@ -75,6 +75,12 @@ DIGEST_ADDON = (
     "Liste als Themen NUR inhaltliche Punkte – KEINE prozeduralen "
     "Tagesordnungspunkte wie 'Bestätigung der Tagesordnung', "
     "'Feststellung der Beschlussfähigkeit' oder 'Begrüßung'.\n"
+    "- Die Felder 'decision' (Anträge) und 'result' (Beschlüsse) "
+    "enthalten NUR das Ergebnis in KURZER Form (z. B. 'angenommen', "
+    "'abgelehnt', 'einstimmig beschlossen', 'zur Prüfung an die "
+    "Verwaltung überwiesen'). KEINE langen Beschlusstexte, "
+    "Begründungen, Prüfungs- oder Aufgabenkataloge – solche Inhalte "
+    "gehören in KURZER Form in die summary der Sitzung.\n"
     "- Jede Sitzung in 'meetings' bekommt im Feld 'summary' eine "
     "KURZE Beschreibung in 1–3 Sätzen: WORUM ging es in der Sitzung – "
     "Anlass, behandelte Fragen und die Tendenz der Ergebnisse, "
@@ -394,6 +400,62 @@ def _ul(heading: str, items: list[str]) -> str:
     return f"<h4>{escape(heading)}</h4><ul>{lis}</ul>"
 
 
+def _detail_html(text: str) -> tuple[bool, str]:
+    """A motion's decision or a decision's result. Returns
+    (is_block, html): short texts (a few words like 'angenommen') stay
+    inline after "title — "; long texts the model copied verbatim from
+    the source document keep their structure instead of becoming one
+    inline blob ('- ' bullet lines become a nested list, other lines
+    are separated by <br>) and must be rendered as block content after
+    the title."""
+    if not text:
+        return False, ""
+    txt = escape(text)
+    txt = _MD_BOLD.sub(r"<strong>\1</strong>", txt)
+    txt = _MD_LINK.sub(r'<a href="\2">\1</a>', txt)
+    lines = [line.strip() for line in txt.splitlines() if line.strip()]
+    if len(lines) <= 1 and len(txt) <= 160:
+        return False, txt   # short: stays inline after "title — "
+    blocks: list[str] = []
+    text_buf: list[str] = []
+    bullets: list[str] = []
+
+    def flush_text() -> None:
+        if text_buf:
+            blocks.append("<br>".join(text_buf))
+            text_buf.clear()
+
+    def flush_bullets() -> None:
+        if bullets:
+            blocks.append("<ul>"
+                          + "".join(f"<li>{b}</li>" for b in bullets)
+                          + "</ul>")
+            bullets.clear()
+
+    for line in lines:
+        if line.startswith(("- ", "* ")):
+            flush_text()
+            bullets.append(line[2:].strip())
+        else:
+            flush_bullets()
+            text_buf.append(line)
+    flush_text()
+    flush_bullets()
+    return True, "".join(blocks)
+
+
+def _li_detail(title_html: str, detail: str) -> str:
+    """<li> for a motion/decision: linked title, then the detail —
+    inline when short ("— angenommen"), as structured block content
+    (new lines, nested lists) when the model returned a long text."""
+    is_block, detail_html = _detail_html(detail)
+    if not detail_html:
+        return f"<li>{title_html}</li>"
+    if is_block:
+        return f"<li>{title_html}:<br>{detail_html}</li>"
+    return f"<li>{title_html} — {detail_html}</li>"
+
+
 def _link(text: str, url: str | None) -> str:
     """Escaped text, as a link to the source document if one is known."""
     text = escape(text)
@@ -451,13 +513,11 @@ def meeting_section(meeting: DigestMeeting) -> str:
         if not _is_procedural_topic(t.title)
     ]))
     parts.append(_ul("Anträge", [
-        _link(m.title, m.source_url) +
-        (f" — {escape(m.decision)}" if m.decision else "")
+        _li_detail(_link(m.title, m.source_url), m.decision)
         for m in meeting.motions
     ]))
     parts.append(_ul("Beschlüsse", [
-        _link(d.title, d.source_url) +
-        (f" — {escape(d.result)}" if d.result else "")
+        _li_detail(_link(d.title, d.source_url), d.result)
         for d in meeting.decisions
     ]))
     sections = "".join(parts)
