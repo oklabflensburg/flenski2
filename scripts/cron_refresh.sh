@@ -11,8 +11,8 @@
 #
 # Usage: cron_refresh.sh [days]   (scrape window in days, default 7)
 #
-# crontab (as the deploy user, nightly at 04:30):
-#   30 4 * * * cd /opt/flenski && ./scripts/cron_refresh.sh >> cron.log 2>&1
+# crontab (as the deploy user, nightly at 03:00):
+#   0 3 * * * cd /opt/flenski && ./scripts/cron_refresh.sh >> cron.log 2>&1
 set -e
 cd "$(dirname "$0")/.."
 

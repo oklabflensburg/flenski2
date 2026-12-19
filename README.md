@@ -82,7 +82,7 @@ window, so documents published late for a meeting are still found) and
 ingests everything new. On the server, run it nightly as the deploy user:
 
 ```cron
-30 4 * * * cd /opt/flenski && ./scripts/cron_refresh.sh >> cron.log 2>&1
+0 3 * * * cd /opt/flenski && ./scripts/cron_refresh.sh >> cron.log 2>&1
 ```
 
 Only one ingest can run at a time: the ingest takes a lock file
