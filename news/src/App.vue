@@ -74,6 +74,11 @@ onMounted(load)
 
     <p class="hint">{{ activePeriod.heading }} · {{ activePeriod.hint }}</p>
 
+    <Message severity="info" :closable="false" class="disclaimer">
+      Diese Zusammenfassungen wurden von einer KI auf Basis von Dokumenten
+      des Ratsinformationssystems erstellt und können Fehler enthalten.
+    </Message>
+
     <main>
       <div v-if="loading" class="cards">
         <Card class="card">
