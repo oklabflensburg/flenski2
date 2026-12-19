@@ -29,7 +29,9 @@ scrape.py ──▶ data/documents.json ──▶ scripts/ingest.py ──▶ Qd
   (RSS digests with a `--period` parameter — daily, weekly, monthly —
   into `data/rss/feed_<period>.xml`, served statically by the web
   container — publicly at `rssflenski.hendrikgoebel.de`, no basic auth;
-  run via `make rss`, part of `cron_refresh.sh`).
+  run via cron with its own schedule per period — daily every morning,
+  weekly on Monday morning, monthly on the 1st of the month — see
+  `scripts/generate_rss.py`).
 - `api/` – FastAPI: `POST /search` (hybrid/lexical/semantic modes, filters,
   recency boost), `/health`, `/stats` dashboard. Request tracking in
   `api/stats/tracking.py`, SQLite at `data/stats.db` (pruned after 90 days; chat

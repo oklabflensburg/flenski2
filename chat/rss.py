@@ -39,20 +39,25 @@ log = logging.getLogger("flenski.rss")
 FEED_BASE_URL = os.environ.get(
     "FEED_BASE_URL", "https://rssflenski.hendrikgoebel.de")
 
-# Available feed periods: rolling time windows. days is the window
-# length (the digest covers [today - days, yesterday]); question is the
-# user-side phrasing of the research question; label is the German name
-# used in the feed titles.
+# Available feed periods: calendar-aligned time windows.
+#   daily:   yesterday
+#   weekly:  the previous calendar week (Mon–Sun)
+#   monthly: the previous calendar month (1st–last day)
+# question is the user-side phrasing of the research question; label is
+# the German name used in the feed titles. Generation is triggered by
+# cron (see the crontab in scripts/generate_rss.py): the daily feed
+# every morning, the weekly feed on Monday morning, the monthly feed on
+# the 1st of each month.
 PERIODS: dict[str, dict] = {
-    "daily": {"days": 1, "label": "Tagesrückblick",
+    "daily": {"label": "Tagesrückblick",
               "question": ("Welche Sitzungen gab es gestern und welche "
                            "Themen wurden behandelt? Welche Anträge gab "
                            "es? Welche Beschlüsse gab es?")},
-    "weekly": {"days": 7, "label": "Wochenrückblick",
+    "weekly": {"label": "Wochenrückblick",
                "question": ("Welche Sitzungen gab es in der letzten Woche "
                             "und welche Themen wurden behandelt? Welche "
                             "Anträge gab es? Welche Beschlüsse gab es?")},
-    "monthly": {"days": 30, "label": "Monatsrückblick",
+    "monthly": {"label": "Monatsrückblick",
                 "question": ("Welche Sitzungen gab es im letzten Monat "
                              "und welche Themen wurden behandelt? Welche "
                              "Anträge gab es? Welche Beschlüsse gab es?")},
@@ -173,12 +178,24 @@ DIGEST_RESPONSE_FORMAT = {
 # Digest generation: agentic search rounds + structured final answer
 # ---------------------------------------------------------------------------
 
-def period_window(period: str) -> tuple[date, date]:
-    """The rolling window a digest covers (Europe/Berlin): the last
-    PERIODS[period]["days"] days, ending yesterday."""
-    spec = PERIODS[period]
-    today = datetime.now(BERLIN).date()
-    return today - timedelta(days=spec["days"]), today - timedelta(days=1)
+def period_window(period: str, today: date | None = None) -> tuple[date, date]:
+    """The calendar-aligned window a digest covers (Europe/Berlin):
+    daily = yesterday, weekly = the previous calendar week (Mon–Sun),
+    monthly = the previous calendar month (1st to last day). `today`
+    can be injected for tests; defaults to the current date."""
+    today = today or datetime.now(BERLIN).date()
+    if period == "daily":
+        yesterday = today - timedelta(days=1)
+        return yesterday, yesterday
+    if period == "weekly":
+        # Monday of the current week minus 7 days = Monday of last week
+        monday_this_week = today - timedelta(days=today.weekday())
+        start = monday_this_week - timedelta(days=7)
+        return start, start + timedelta(days=6)
+    if period == "monthly":
+        end = today.replace(day=1) - timedelta(days=1)   # last day prev month
+        return end.replace(day=1), end
+    raise ValueError(f"unknown period: {period}")
 
 
 async def generate_digest(client: Mistral,

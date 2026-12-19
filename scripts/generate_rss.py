@@ -8,11 +8,11 @@ which is rendered as RSS 2.0 and written to static files. The web
 container serves those files at /rss/<file> — publicly on their own
 subdomain, rssflenski.hendrikgoebel.de, without basic auth.
 
-Periods (--period, rolling windows ending yesterday):
+Periods (--period), each with its calendar-aligned window:
 
-  daily     feed_daily.xml     the last day (gestern)
-  weekly    feed_weekly.xml    the last 7 days (default)
-  monthly   feed_monthly.xml   the last 30 days
+  daily     feed_daily.xml     yesterday
+  weekly    feed_weekly.xml    previous calendar week (Mon–Sun)
+  monthly   feed_monthly.xml   previous calendar month
   all       all three, one digest per file
 
 Run via the `rss` compose service (Makefile target `make rss`), which
@@ -21,11 +21,17 @@ uses the chat image (mistralai + mcp + chat modules):
   make rss                          # all three feeds
   make rss ARGS="--period daily"    # one feed
 
-The nightly refresh cron (scripts/cron_refresh.sh) calls it as its last
-step, so the feeds always reflect the freshly scraped and ingested
-documents. Each file is written atomically (temp file + rename), so feed
-readers never see a half-written file; on failure the previous file stays
-and the exit code is non-zero.
+Each feed has its own cron schedule (as the deploy user, after the
+nightly refresh at 03:00 so it runs on fresh data; make writes PROD
+mode via the .prod marker file):
+
+  30 4 * * *   cd /opt/flenski && make rss ARGS="--period daily"   >> log/rss_cron.log 2>&1
+  40 4 * * 1   cd /opt/flenski && make rss ARGS="--period weekly"  >> log/rss_cron.log 2>&1
+  50 4 1 * *   cd /opt/flenski && make rss ARGS="--period monthly" >> log/rss_cron.log 2>&1
+
+Each file is written atomically (temp file + rename), so feed readers
+never see a half-written file; on failure the previous file stays and
+the exit code is non-zero.
 """
 
 from __future__ import annotations
