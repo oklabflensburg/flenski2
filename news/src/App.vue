@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import SelectButton from 'primevue/selectbutton'
 import DatePicker from 'primevue/datepicker'
+import Select from 'primevue/select'
 import Button from 'primevue/button'
 import Card from 'primevue/card'
 import Tag from 'primevue/tag'
@@ -17,6 +18,7 @@ import {
   fetchFeed,
   formatDate,
   formatRange,
+  isoWeek,
   parseIsoDate,
 } from './api'
 
@@ -63,6 +65,20 @@ watch(period, () => {
 
 const isMobile = ref(false)
 
+// Weeks are picked by calendar week number ("KW 51"); other years get
+// the year added to stay unambiguous ("KW 1 · 2027")
+const weekOptions = computed(() =>
+  entries.value.map((entry) => {
+    const start = parseIsoDate(entry.start)
+    const week = isoWeek(start)
+    const thisYear = start.getFullYear() === new Date().getFullYear()
+    return {
+      label: thisYear ? `KW ${week}` : `KW ${week} · ${start.getFullYear()}`,
+      value: start,
+    }
+  }),
+)
+
 async function load() {
   loading.value = true
   error.value = null
@@ -103,11 +119,13 @@ function hasDigest(day) {
 const cardTitle = computed(() => {
   const entry = selectedEntry.value
   if (entry) {
-    return `${activePeriod.value.heading}: ${formatRange(
-      period.value,
-      entry.start,
-      entry.end,
-    )}`
+    const range = formatRange(period.value, entry.start, entry.end)
+    if (period.value === 'weekly') {
+      return `${activePeriod.value.heading} KW ${isoWeek(
+        parseIsoDate(entry.start),
+      )}: ${range}`
+    }
+    return `${activePeriod.value.heading}: ${range}`
   }
   return items.value[0]?.title ?? ''
 })
@@ -154,11 +172,26 @@ onMounted(async () => {
     />
 
     <p class="hint">
-      Wähle {{ period === 'daily' ? 'einen Tag' : period === 'weekly' ? 'eine Woche' : 'einen Monat' }},
+      Wähle {{ period === 'daily' ? 'einen Tag' : period === 'weekly' ? 'eine Kalenderwoche' : 'einen Monat' }},
       zu dem du den Rückblick sehen möchtest.
     </p>
 
+    <!-- Weeks: selection by calendar week number -->
+    <Select
+      v-if="period === 'weekly'"
+      v-model="pickedDate"
+      :options="weekOptions"
+      option-label="label"
+      option-value="value"
+      :disabled="!hasArchive"
+      placeholder="Kalenderwoche wählen"
+      class="date-picker"
+      aria-label="Kalenderwoche wählen"
+    />
+
+    <!-- Days and months: calendar -->
     <DatePicker
+      v-else
       v-model="pickedDate"
       :view="period === 'monthly' ? 'month' : 'date'"
       :locale="DE_LOCALE"

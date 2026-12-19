@@ -182,6 +182,17 @@ export function parseIsoDate(iso) {
   return Number.isNaN(date.getTime()) ? null : date
 }
 
+// ISO-8601 calendar week number (KW), Monday as first day of week
+export function isoWeek(date) {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate())
+  const day = d.getDay() || 7
+  d.setDate(d.getDate() + 4 - day) // Thursday of this week
+  const yearStart = new Date(d.getFullYear(), 0, 1)
+  return Math.ceil(
+    ((d - yearStart) / 86400000 + 1) / 7,
+  )
+}
+
 // --- label helpers -----------------------------------------------------
 
 function parseDate(iso) {
