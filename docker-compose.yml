@@ -67,6 +67,16 @@ services:
     depends_on: [api]
     restart: unless-stopped
 
+  news:
+    build: ./news
+    container_name: flensnews-web
+    logging: *default-logging
+    ports:
+      - "${NEWS_PORT:-8083}:80"            # FlensNews PWA (mobile-first)
+    volumes:
+      - ./data/rss:/var/www/rss:ro          # RSS digests, fetched same-origin
+    restart: unless-stopped
+
   rss:
     build:                              # same image as the chat service:
       context: .                        # mistralai + mcp + the chat modules

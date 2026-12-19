@@ -23,3 +23,8 @@ log/*
 
 # macOS
 .DS_Store
+
+# Node (news/ PWA): dependencies and build output are produced inside
+# the Docker image build, never committed
+node_modules/
+dist/

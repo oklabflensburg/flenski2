@@ -20,6 +20,10 @@ services:
     ports: !override
       - "127.0.0.1:18081:80"
 
+  news:
+    ports: !override
+      - "127.0.0.1:18084:80"
+
   chat:
     ports: !override
       - "127.0.0.1:18082:8000"

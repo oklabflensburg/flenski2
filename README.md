@@ -28,6 +28,7 @@ Scrape (SD.NET RIM) ──▶ data/documents.json ──▶ Ingest (chunk, embed
 | API       | http://localhost:8000 (docs: `/docs`)  | Search API (`POST /search`), health check, statistics dashboard (`/`, JSON: `GET /stats`) |
 | Web       | http://localhost:8081                  | Search UI with filters, modes, recency boost      |
 | Flenski   | http://localhost:8082                  | German AI chat assistant for citizens            |
+| FlensNews | http://localhost:8083                  | German news PWA reading the RSS digests          |
 | Scraper   | – (run on demand)                      | Scrapes meetings and PDFs into `data/`            |
 | MCP       | – (spawned per client connection)      | MCP tools `search` and `health`                   |
 
@@ -57,6 +58,7 @@ Then:
 
 - Search UI: http://localhost:8081
 - Chat with Flenski: http://localhost:8082
+- FlensNews PWA: http://localhost:8083
 - Statistics dashboard: http://localhost:8000/ (JSON: `GET /stats`)
 - API docs: http://localhost:8000/docs
 - Qdrant dashboard: http://localhost:6333/dashboard
@@ -140,7 +142,7 @@ with `make index-stats`.
 | `make down`           | Stop everything (data is kept)                                    |
 | `make restart`        | Restart running containers                                        |
 | `make status`         | Container status                                                  |
-| `make logs`, `logs-qdrant`, `logs-api` | Follow logs (Ctrl+C)                                 |
+| `make logs`, `logs-qdrant`, `logs-api`, `logs-news` | Follow logs (Ctrl+C)                                 |
 | `make scrape`         | Run the scraper. `ARGS="--start 2026-01-01 --end 2026-01-31"`     |
 | `make recherche`      | Scrape the documents of a search query and merge them into `documents.json`. `ARGS="--terms twedtinger"` |
 | `make collection`     | (Re)create the Qdrant collection. Deletes existing data (warning) |
@@ -238,10 +240,29 @@ are public; the generator itself is not exposed over HTTP.
 `FEED_BASE_URL` (default `https://rssflenski.hendrikgoebel.de`) sets the
 public URL the feeds use for their self-reference.
 
+### FlensNews (news PWA)
+
+**FlensNews** is the news website for citizens: a German, mobile-first
+**PWA** (Vue 3 + PrimeVue) that displays the RSS digests — Tages-,
+Wochen- und Monatsrückblick — in a readable card view. It can be
+installed as an app on the phone ("Zum Startbildschirm hinzufügen" /
+"Add to Home Screen"); the app shell is precached by a service worker,
+so it starts offline and shows the last fetched digest.
+
+The app lives in `news/` (Vite build inside the Docker image, no local
+Node tooling needed). Its `news` container serves the built app and
+mounts `data/rss` read-only at `/rss/`, so the PWA fetches the feeds
+**same-origin** — no CORS configuration anywhere. Locally it runs at
+http://localhost:8083, in production on its own public subdomain
+**https://flensnews.hendrikgoebel.de** (no basic auth — a public news
+site; PWAs cannot handle interactive basic-auth logins). The nginx site
+file is `deploy/nginx-flensnews.conf` (same install pattern as the
+RSS subdomain, certificate first).
+
 ## Configuration
 
 All settings live in `.env` (see `.env.example`): ports (`QDRANT_REST_PORT`,
-`API_PORT`, `WEB_PORT`, `CHAT_PORT`), Qdrant collection parameters
+`API_PORT`, `WEB_PORT`, `CHAT_PORT`, `NEWS_PORT`), Qdrant collection parameters
 (`QDRANT_COLLECTION`, `QDRANT_VECTOR_SIZE`, `QDRANT_DISTANCE`), Mistral
 settings (`MISTRAL_API_KEY`, `MISTRAL_EMBED_MODEL`, `CHAT_MODEL`), BM25
 language (`BM25_LANGUAGE`, default german), chunking
@@ -263,6 +284,7 @@ and are not ingested).
 │   └── runlog.py              # mirrors script output into log/<script>_<timestamp>.log
 ├── api/                       # FastAPI: /health, /search
 ├── web/                       # German search UI (static)
+├── news/                      # FlensNews: German news PWA (Vue 3 + PrimeVue, Vite build in Docker)
 ├── chat/                      # Flenski: FastAPI backend + static UI
 ├── mcp/                       # MCP server (search, health)
 ├── data/
@@ -283,7 +305,7 @@ There is exactly **one env file, `.env`** (dev and prod): it holds only
 versioned in git: defaults live in `docker-compose.yml`, and the production
 differences — all host ports bound to `127.0.0.1` only (nothing public) and
 moved out of common ranges (Qdrant 16333/16334, API 18000, web 18081, Flenski
-18082, MCP 18083) plus `API_ROOT_PATH=/api` — live in the override file
+18082, MCP 18083, FlensNews 18084) plus `API_ROOT_PATH=/api` — live in the override file
 `docker-compose.prod.yml`, applied with `make PROD=1 <target>`. Port/settings
 changes just need a commit and push — the next deploy applies them, and the
 server config can never drift from the repo.
@@ -335,6 +357,13 @@ and symlink it into `sites-enabled`, which also allows the certificate
 to be obtained before the file is enabled (see the header of that
 file).
 
+The public news subdomain `flensnews.hendrikgoebel.de` (no basic auth)
+works the same way: `deploy/nginx-flensnews.conf` proxies everything to
+the FlensNews container (`127.0.0.1:18084`), which serves the built PWA
+and the RSS digests at `/rss/`. Same install pattern: certificate first
+(`sudo certbot certonly --nginx -d flensnews.hendrikgoebel.de`), then
+symlink the site file into `sites-enabled` (see the file header).
+
 The search UI is mounted under `/search`: the prefix is stripped and the
 request goes to the web container, which serves the static files at `/`.
 Because the UI calls its API same-origin (`POST /search`), the exact
@@ -375,6 +404,7 @@ auth** — non-browser clients (curl, MCP clients) must send an
 | `/` | Flenski chat UI (static frontend) | GET |
 | `/chat` | Flenski chat backend (UI calls this) | POST |
 | `https://rssflenski.hendrikgoebel.de/daily.xml`, `/weekly.xml`, `/monthly.xml` | RSS digests (static files, own subdomain, **no basic auth**; the root and `/feed.xml` serve the weekly digest) | GET |
+| `https://flensnews.hendrikgoebel.de` | FlensNews PWA (own subdomain, **no basic auth**; fetches the digests same-origin at `/rss/…`) | GET |
 | `/search` | Search web UI (`/search` redirects to `/search/`; `POST /search` is the UI's same-origin API call) | GET/POST |
 | `/stats` | Statistics dashboard (`/stats` redirects to `/stats/`) | GET |
 | `/api/health` | Search API health check | GET |
@@ -398,6 +428,7 @@ via SSH port forwarding, e.g. `ssh -L 16333:127.0.0.1:16333 ...`):
 | `http://127.0.0.1:18081` | Search web UI |
 | `http://127.0.0.1:18082` | Flenski chat UI + backend direct |
 | `http://127.0.0.1:18083/mcp` | MCP server direct |
+| `http://127.0.0.1:18084` | FlensNews PWA direct |
 | `http://127.0.0.1:16333` | Qdrant REST API and dashboard (`/dashboard`) |
 | `127.0.0.1:16334` | Qdrant gRPC |
 

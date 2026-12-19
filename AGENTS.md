@@ -20,6 +20,9 @@ scrape.py ──▶ data/documents.json ──▶ scripts/ingest.py ──▶ Qd
              api/ (FastAPI)         web/ (nginx, static)   chat/      mcp/
              /search, /stats        search UI              AI chat     MCP server
                                      │ (fetches /api)  (MCP client)  (stdio/http)
+                 ▲
+                 │ data/rss/feed_<period>.xml (make rss)
+             news/ (nginx: FlensNews PWA, fetches /rss/ same-origin)
 ```
 
 - `scrape.py` – scrapes meetings + PDF links (SD.NET RIM) into `data/documents.json`.
@@ -37,6 +40,12 @@ scrape.py ──▶ data/documents.json ──▶ scripts/ingest.py ──▶ Qd
   `api/stats/tracking.py`, SQLite at `data/stats.db` (pruned after 90 days; chat
   questions are never stored).
 - `web/` – static German search UI served by nginx, proxies the API.
+- `news/` – FlensNews: German, mobile-first news PWA (Vue 3 + PrimeVue,
+  Vite build runs inside the Docker image build). Displays the RSS
+  digests; its nginx container mounts `data/rss` at `/rss/` so the app
+  fetches the feeds same-origin (no CORS). Public at
+  `flensnews.hendrikgoebel.de`, no basic auth (site file:
+  `deploy/nginx-flensnews.conf`).
 - `chat/` – Flenski backend: spawns the MCP server per request, exposes
   `search` to the Mistral chat model (agentic RAG, ≤4 tool rounds).
   `chat/rag.py` holds the shared prompt/tool/MCP machinery, `chat/rss.py`
@@ -58,7 +67,7 @@ every other setting is versioned in `docker-compose.yml` /
 Common commands (all via `make`):
 
 ```bash
-make up           # build + start Qdrant, API, web, chat
+make up           # build + start Qdrant, API, web, chat, FlensNews
 make scrape       # scrape into data/documents.json (ARGS="--start 2026-01-01 --end 2026-01-31")
 make collection    # (re)create Qdrant collection — DELETES existing data
 make ingest       # index documents (ARGS="--dry-run" / "--rebuild")

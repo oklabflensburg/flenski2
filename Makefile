@@ -18,8 +18,9 @@ QDRANT_URL := http://localhost:6333
 API_URL    := http://localhost:8000
 WEB_URL    := http://localhost:8081
 CHAT_URL   := http://localhost:8082
+NEWS_URL   := http://localhost:8083
 
-.PHONY: help build up down restart status logs logs-qdrant logs-api scrape recherche collection reset ingest index-stats rss mcp mcp-test menu clean purge
+.PHONY: help build up down restart status logs logs-qdrant logs-api logs-news scrape recherche collection reset ingest index-stats rss mcp mcp-test menu clean purge
 
 help: ## Show target names with description
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -38,13 +39,14 @@ up: build ## Start Qdrant, the API, the search frontend and Flenski in the backg
 ifeq ($(PROD),1)
 	@echo "Prod stack is running, loopback only (host nginx proxies to it):"
 	@echo "  API 127.0.0.1:18000 · web 127.0.0.1:18081 · chat 127.0.0.1:18082"
-	@echo "  MCP 127.0.0.1:18083 · Qdrant 127.0.0.1:16333 (dashboard at 16333/dashboard)"
+	@echo "  MCP 127.0.0.1:18083 · news 127.0.0.1:18084 · Qdrant 127.0.0.1:16333 (dashboard at 16333/dashboard)"
 else
 	@echo "Qdrant is running: $(QDRANT_URL) (dashboard at $(QDRANT_URL)/dashboard)"
 	@echo "API is running: $(API_URL) (docs at $(API_URL)/docs)"
 	@echo "Statistics dashboard is running: $(API_URL)/ (JSON: $(API_URL)/stats)"
 	@echo "Search frontend is running: $(WEB_URL)"
 	@echo "Flenski chat is running: $(CHAT_URL)"
+	@echo "FlensNews PWA is running: $(NEWS_URL)"
 endif
 
 down: ## Stop all containers (data is kept)
@@ -64,6 +66,9 @@ logs-qdrant: ## Follow Qdrant log output (Ctrl+C to exit)
 
 logs-api: ## Follow API log output (Ctrl+C to exit)
 	$(COMPOSE) logs -f api
+
+logs-news: ## Follow FlensNews container log output (Ctrl+C to exit)
+	$(COMPOSE) logs -f news
 
 scrape: ## Run the scraper in Docker, writes data/documents.json (ARGS="--start 2026-01-01 --end 2026-01-31")
 	$(COMPOSE) run --rm scraper scrape.py $(ARGS)
