@@ -87,10 +87,10 @@ DIGEST_ADDON = (
     "meetings: [].\n"
     "- Übernehme Bezeichnungen und Ergebnisse wörtlich aus den "
     "Werkzeugergebnissen, erfinde nichts.\n"
-    "- Wenn zu einer Sitzung, einem Antrag oder einem Beschluss eine "
-    "URL aus den Werkzeugergebnissen bekannt ist, trage sie in das "
-    "jeweilige 'source_url'-Feld ein (sonst null), damit Leser das "
-    "Originaldokument öffnen können.\n"
+    "- Wenn zu einer Sitzung, einem Thema, einem Antrag oder einem "
+    "Beschluss eine URL aus den Werkzeugergebnissen bekannt ist, trage "
+    "sie in das jeweilige 'source_url'-Feld ein (sonst null), damit "
+    "Leser das Originaldokument öffnen können.\n"
     "- Gib das Ergebnis als strukturiertes JSON zurück, das dem "
     "geforderten Schema folgt. Nutze leere Listen, wenn es zu einem "
     "Punkt nichts gibt, und null für unbekannte optionale Felder."
@@ -101,6 +101,12 @@ DIGEST_ADDON = (
 # Structured digest (pydantic validation; enforced by Mistral via
 # response_format json_schema, see DIGEST_RESPONSE_FORMAT)
 # ---------------------------------------------------------------------------
+
+class DigestTopic(BaseModel):
+    """Ein Thema der Sitzung."""
+    title: str
+    source_url: str | None = None  # URL des zugehörigen Dokuments, falls bekannt
+
 
 class DigestMotion(BaseModel):
     """Ein Antrag der Sitzung (Beschlussvorlage / Drucksache)."""
@@ -121,7 +127,7 @@ class DigestMeeting(BaseModel):
     date: str | None = None       # YYYY-MM-DD
     source_url: str | None = None  # URL eines Sitzungsdokuments (aus den
                                    # Werkzeugergebnissen, nie erfinden)
-    topics: list[str] = Field(default_factory=list)
+    topics: list[DigestTopic] = Field(default_factory=list)
     motions: list[DigestMotion] = Field(default_factory=list)
     decisions: list[DigestDecision] = Field(default_factory=list)
 
@@ -151,7 +157,18 @@ DIGEST_SCHEMA = {
                     "committee": {"type": "string"},
                     "date": _nullable({"type": "string"}),
                     "source_url": _nullable({"type": "string"}),
-                    "topics": {"type": "array", "items": {"type": "string"}},
+                    "topics": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "title": {"type": "string"},
+                                "source_url": _nullable({"type": "string"}),
+                            },
+                            "required": ["title", "source_url"],
+                            "additionalProperties": False,
+                        },
+                    },
                     "motions": {
                         "type": "array",
                         "items": {
@@ -343,7 +360,12 @@ def meeting_section(meeting: DigestMeeting) -> str:
     if meeting.source_url:
         heading = (f'<a href="{escape(meeting.source_url)}">{heading}</a>')
     parts = [
-        _ul("Themen", [escape(t) for t in meeting.topics]),
+        # every topic links to its source document; without a topic URL
+        # the meeting's document is the best available source
+        _ul("Themen", [
+            _link(t.title, t.source_url or meeting.source_url)
+            for t in meeting.topics
+        ]),
         _ul("Anträge", [
             _link(m.title, m.source_url) +
             (f" — {escape(m.decision)}" if m.decision else "")

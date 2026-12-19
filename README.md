@@ -247,10 +247,11 @@ atomically). The feed files themselves keep carrying only the latest
 digest, as RSS readers expect — the archive is what lets FlensNews
 offer a "go back in time" selection; it fills up with the cron runs.
 The digests link to the source documents in the
-Ratsinformationssystem wherever the research found URLs (meeting
-headings, Anträge and Beschlüsse), and when nothing happened in a
-period, the model is instructed to keep the summary to one or two
-sentences.
+Ratsinformationssystem wherever the research found URLs — meeting
+headings, every Thema (falling back to the meeting's document when a
+topic has no own URL), Anträge and Beschlüsse — and when nothing
+happened in a period, the model is instructed to keep the summary to
+one or two sentences.
 
 ### FlensNews (news PWA)
 
