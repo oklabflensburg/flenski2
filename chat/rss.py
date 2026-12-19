@@ -74,12 +74,17 @@ DIGEST_ADDON = (
     "Zeitraum: Sitzungen und ihre Themen, Anträge und Beschlüsse.\n"
     "- Das Feld 'summary' ist eine KURZE, bürgerfreundliche "
     "Zusammenfassung des Zeitraums, konzentriert auf die wichtigen "
-    "Fakten: jede Sitzung mit Gremium und Datum, die wichtigsten "
-    "Themen, alle Anträge und Beschlüsse mit ihren Ergebnissen und wen "
-    "sie betreffen. Maximal zwei bis drei kurze Absätze, keine "
-    "Einleitungs- oder Schlussfloskeln, keine Füllwörter, keine "
-    "Hinweise an die Leser – die Einzelheiten stehen strukturiert in "
-    "'meetings'.\n"
+    "Fakten. Schreibe KEINE Einleitungs- oder Schlussfloskeln und "
+    "erwähne NICHT, dass etwas stattgefunden hat ('Im November fanden "
+    "mehrere Sitzungen statt') – liste stattdessen direkt auf, was "
+    "behandelt wurde. Keine Füllwörter, keine Hinweise an die Leser; "
+    "die Einzelheiten stehen zusätzlich strukturiert in 'meetings'.\n"
+    "- Sobald etwas aufgezählt wird (Sitzungen, Themen, Anträge, "
+    "Beschlüsse), benutze IMMER Aufzählungspunkte: eine kurze "
+    "Überleitung wie 'Im Zeitraum wurden folgende Themen behandelt:' "
+    "und darunter je Zeile EIN Eintrag, beginnend mit '- ', mit den "
+    "wichtigen Fakten (Gremium, Datum, Thema, Ergebnis, wen es "
+    "betrifft).\n"
     "- GAB ES NICHTS im Zeitraum (keine Sitzungen, Anträge oder "
     "Beschlüsse), halte 'summary' SEHR KURZ: nur ein bis zwei Sätze "
     "ohne Fülltext, ohne Hinweise und ohne Empfehlungen – z. B. "
@@ -320,16 +325,45 @@ _MD_LINK = re.compile(r"\[([^\]\n]+)\]\((https?://[^\s)]+)\)")
 
 
 def _summary_html(summary: str) -> str:
-    """The digest summary as HTML: one <p> per paragraph (blank-line
-    separated), with markdown-style links converted to <a> tags."""
+    """The digest summary as HTML: bullet lines ('- ' / '* ') become a
+    <ul> list, other lines form paragraphs (blank-line separated), and
+    markdown-style links become <a> tags. The research prompt asks for
+    bullet lists whenever something is enumerated."""
     if not summary:
         return ""
     text = escape(summary)
     text = _MD_LINK.sub(r'<a href="\2">\1</a>', text)
-    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
-    if not paragraphs:
-        paragraphs = [text.strip()]
-    return "".join(f"<p>{p}</p>" for p in paragraphs)
+
+    html: list[str] = []
+    paragraph: list[str] = []
+    items: list[str] = []
+
+    def close_paragraph() -> None:
+        if paragraph:
+            html.append("<p>" + " ".join(paragraph) + "</p>")
+            paragraph.clear()
+
+    def close_list() -> None:
+        if items:
+            html.append("<ul>"
+                        + "".join(f"<li>{item}</li>" for item in items)
+                        + "</ul>")
+            items.clear()
+
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            close_paragraph()
+            close_list()
+        elif stripped.startswith(("- ", "* ")):
+            close_paragraph()
+            items.append(stripped[2:].strip())
+        else:
+            close_list()
+            paragraph.append(stripped)
+    close_paragraph()
+    close_list()
+    return "".join(html)
 
 
 def _ul(heading: str, items: list[str]) -> str:

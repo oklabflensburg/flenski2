@@ -214,8 +214,10 @@ structured output) and the result is rendered as RSS 2.0 into
 `data/rss/` (`scripts/generate_rss.py`, library in `chat/rss.py`).
 Each feed carries exactly **one entry per period**: a concise,
 fact-focused summary of the window (the model is prompted to keep it
-short — a few paragraphs at most, no filler) plus the structured
-details of every meeting (topics, motions, decisions, source links). The entry's guid is
+short, to list things as bullet points instead of prose and never to
+open with filler like "es fanden mehrere Sitzungen statt") plus the
+structured details of every meeting (topics, motions, decisions,
+source links). The entry's guid is
 stable for its period, so a regenerated feed **updates** the existing
 entry in feed readers (new `pubDate`/`lastBuildDate`) instead of
 adding a duplicate.
