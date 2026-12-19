@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import SelectButton from 'primevue/selectbutton'
-import Select from 'primevue/select'
+import DatePicker from 'primevue/datepicker'
 import Button from 'primevue/button'
 import Card from 'primevue/card'
 import Tag from 'primevue/tag'
@@ -9,12 +9,15 @@ import Message from 'primevue/message'
 import Skeleton from 'primevue/skeleton'
 import { useToast } from 'primevue/usetoast'
 import {
+  DE_LOCALE,
   PERIODS,
+  entryForDate,
   fetchArchiveIndex,
   fetchArchivedFeed,
   fetchFeed,
   formatDate,
   formatRange,
+  parseIsoDate,
 } from './api'
 
 const toast = useToast()
@@ -26,31 +29,56 @@ const activePeriod = computed(() =>
 const items = ref([])
 const loading = ref(false)
 const error = ref(null)
+const empty = ref(false)
 
-// --- time navigation -----------------------------------------------------
+// --- pick a day, a week or a month ---------------------------------------
 // The archive index lists every stored digest per period (newest
-// first); `editionFile` selects which one is shown (null = the current
-// feed file, which always carries the latest digest).
+// first). The user picks a concrete day / week / month in the
+// calendar; the digest whose window covers that date is shown.
+// Without an archive yet (before the first cron runs) the current
+// feed files are shown as-is.
 const archiveIndex = ref(null)
-const editions = computed(() => {
-  const current = { value: null, label: 'Aktuell' }
-  const archived = (archiveIndex.value?.[period.value] ?? []).map(
-    (entry) => ({
-      value: entry,
-      label: formatRange(period.value, entry.start, entry.end),
-    }),
-  )
-  return [current, ...archived]
+const entries = computed(() => archiveIndex.value?.[period.value] ?? [])
+const hasArchive = computed(() => entries.value.length > 0)
+const pickedDate = ref(null)
+
+const selectedEntry = computed(() =>
+  entryForDate(period.value, pickedDate.value, entries.value),
+)
+
+// Calendar navigation bounds: the archive's time span (up to today)
+const minDate = computed(() =>
+  entries.value.length
+    ? parseIsoDate(entries.value[entries.value.length - 1].start)
+    : null,
+)
+const maxDate = computed(() => new Date())
+
+// Default selection when switching the period: the newest digest
+watch(period, () => {
+  pickedDate.value = entries.value.length
+    ? parseIsoDate(entries.value[0].start)
+    : null
 })
-const editionFile = ref(null)
+
+const isMobile = ref(false)
 
 async function load() {
   loading.value = true
   error.value = null
+  empty.value = false
   try {
-    items.value = editionFile.value
-      ? await fetchArchivedFeed(editionFile.value)
-      : await fetchFeed(period.value)
+    if (hasArchive.value) {
+      const entry = selectedEntry.value
+      if (!entry) {
+        items.value = []
+        empty.value = true
+        return
+      }
+      items.value = await fetchArchivedFeed(entry)
+    } else {
+      items.value = await fetchFeed(period.value)
+    }
   } catch (err) {
     error.value =
       'Der Rückblick konnte nicht geladen werden. Vielleicht besteht gerade keine Verbindung – bitte erneut versuchen.'
@@ -65,14 +93,33 @@ async function load() {
   }
 }
 
-watch(period, () => {
-  editionFile.value = null
-  load()
+// Mark days covered by a digest with a small dot
+function hasDigest(day) {
+  const date = new Date(day.year, day.month, day.day, 12)
+  return Boolean(entryForDate(period.value, date, entries.value))
+}
+
+// Card title with the German range instead of the feed's ISO title
+const cardTitle = computed(() => {
+  const entry = selectedEntry.value
+  if (entry) {
+    return `${activePeriod.value.heading}: ${formatRange(
+      period.value,
+      entry.start,
+      entry.end,
+    )}`
+  }
+  return items.value[0]?.title ?? ''
 })
-watch(editionFile, load)
+
+watch([period, pickedDate], load)
 onMounted(async () => {
-  load()
+  isMobile.value = window.matchMedia('(pointer: coarse)').matches
   archiveIndex.value = await fetchArchiveIndex()
+  pickedDate.value = entries.value.length
+    ? parseIsoDate(entries.value[0].start)
+    : null
+  load()
 })
 </script>
 
@@ -106,17 +153,32 @@ onMounted(async () => {
       aria-label="Zeitraum wählen"
     />
 
-    <p class="hint">{{ activePeriod.heading }} · {{ activePeriod.hint }}</p>
+    <p class="hint">
+      Wähle {{ period === 'daily' ? 'einen Tag' : period === 'weekly' ? 'eine Woche' : 'einen Monat' }},
+      zu dem du den Rückblick sehen möchtest.
+    </p>
 
-    <Select
-      v-if="editions.length > 1"
-      v-model="editionFile"
-      :options="editions"
-      option-label="label"
-      option-value="value"
-      aria-label="Zeitraum in der Auswahl zurückblättern"
-      class="edition-select"
-    />
+    <DatePicker
+      v-model="pickedDate"
+      :view="period === 'monthly' ? 'month' : 'date'"
+      :locale="DE_LOCALE"
+      date-format="dd.mm.yy"
+      :min-date="minDate"
+      :max-date="maxDate"
+      :disabled="!hasArchive"
+      :touch-ui="isMobile"
+      :show-icon="true"
+      placeholder="Datum wählen"
+      fluid
+      class="date-picker"
+      aria-label="Datum wählen"
+    >
+      <template #date="slotProps">
+        <span :class="{ 'has-digest': hasDigest(slotProps.date) }">
+          {{ slotProps.date.day }}
+        </span>
+      </template>
+    </DatePicker>
 
     <Message severity="info" :closable="false" class="disclaimer">
       Diese Zusammenfassungen wurden von einer KI auf Basis von Dokumenten
@@ -154,13 +216,21 @@ onMounted(async () => {
         />
       </div>
 
+      <div v-else-if="empty" class="cards">
+        <Message severity="info" :closable="false">
+          Für {{ period === 'daily' ? 'diesen Tag' : period === 'weekly' ? 'diese Woche' : 'diesen Monat' }}
+          liegt noch kein Rückblick vor. Tage mit Rückblick sind im Kalender
+          mit einem Punkt markiert.
+        </Message>
+      </div>
+
       <div v-else class="cards">
         <Card
           v-for="item in items"
           :key="item.guid || item.title"
           class="card"
         >
-          <template #title>{{ item.title }}</template>
+          <template #title>{{ items.length === 1 ? cardTitle : item.title }}</template>
           <template #subtitle>
             <div class="meta">
               <Tag

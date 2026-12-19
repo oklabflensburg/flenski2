@@ -61,10 +61,27 @@ body {
   justify-self: stretch;
 }
 
-/* time navigation: pick a stored digest (newest first) */
-.edition-select {
-  width: 100%;
+/* time navigation: calendar for day/week/month picking */
+.date-picker {
   max-width: 22rem;
+}
+
+/* days with an available digest get a small blue dot */
+.has-digest {
+  position: relative;
+  font-weight: 700;
+}
+
+.has-digest::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--p-primary-color, #1d4ed8);
+  transform: translateX(-50%);
 }
 
 .hint {

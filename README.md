@@ -255,13 +255,13 @@ sentences.
 ### FlensNews (news PWA)
 
 **FlensNews** is the news website for citizens: a German, mobile-first
-**PWA** (Vue 3 + PrimeVue) that displays the RSS digests — Tages-,
-Wochen- und Monatsrückblick — in a readable card view. Links to the
-source documents (sitzungen, Anträge, Beschlüsse) are rendered
-directly in the articles. A selector under the period buttons lets
-users go back in time: every digest is archived (see above) and the
-app lists the stored editions per period ("Aktuell" plus the dated
-back issues). The PWA can be installed as an app on the phone ("Zum
+**PWA** (Vue 3 + PrimeVue) that displays the RSS digests in a readable
+card view. Links to the source documents (Sitzungen, Anträge,
+Beschlüsse) are rendered directly in the articles. Users pick a day, a
+week or a month (Tag/Woche/Monat buttons plus a calendar; days with an
+available digest are marked with a dot) and see the matching summary —
+every digest is archived (see above) and the calendar navigates the
+archive. The PWA can be installed as an app on the phone ("Zum
 Startbildschirm hinzufügen" / "Add to Home Screen"); the app shell is
 precached by a service worker, so it starts offline and shows the last
 fetched digest.

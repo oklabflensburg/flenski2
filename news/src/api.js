@@ -105,6 +105,83 @@ export function fetchArchivedFeed(entry) {
   return fetchFeedXml(`/rss/${entry.file}`)
 }
 
+// --- date resolution -----------------------------------------------------
+
+// Local date -> YYYY-MM-DD (the digest windows are calendar dates)
+export function toIsoDate(date) {
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+// The archive entry covering the picked date, or null:
+//   daily:   entry whose window starts that day
+//   weekly:  entry whose Mon–Sun window contains the day
+//   monthly: entry for the day's month
+export function entryForDate(period, date, entries) {
+  if (!date || Number.isNaN(date.getTime()) || !entries?.length) return null
+  const iso = toIsoDate(date)
+  if (period === 'daily') {
+    return entries.find((e) => e.start === iso) ?? null
+  }
+  if (period === 'weekly') {
+    return entries.find((e) => e.start <= iso && iso <= e.end) ?? null
+  }
+  return entries.find((e) => e.start.slice(0, 7) === iso.slice(0, 7)) ?? null
+}
+
+// German labels for the DatePicker (PrimeVue custom locale object).
+export const DE_LOCALE = {
+  firstDayOfWeek: 1,
+  dayNames: [
+    'Sonntag',
+    'Montag',
+    'Dienstag',
+    'Mittwoch',
+    'Donnerstag',
+    'Freitag',
+    'Samstag',
+  ],
+  dayNamesShort: ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'],
+  dayNamesMin: ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'],
+  monthNames: [
+    'Januar',
+    'Februar',
+    'März',
+    'April',
+    'Mai',
+    'Juni',
+    'Juli',
+    'August',
+    'September',
+    'Oktober',
+    'November',
+    'Dezember',
+  ],
+  monthNamesShort: [
+    'Jan',
+    'Feb',
+    'Mär',
+    'Apr',
+    'Mai',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Okt',
+    'Nov',
+    'Dez',
+  ],
+  today: 'Heute',
+  clear: 'Löschen',
+}
+
+// YYYY-MM-DD -> Date at noon (timezone-safe round trip)
+export function parseIsoDate(iso) {
+  if (!iso) return null
+  const date = new Date(`${iso}T12:00:00`)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
 // --- label helpers -----------------------------------------------------
 
 function parseDate(iso) {
