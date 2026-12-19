@@ -1,7 +1,18 @@
+# Container log rotation for every service: the json-file driver keeps
+# at most max-file files of max-size each, so logs cannot grow unbounded
+# on the server. (The logs stay in Docker's log dir, viewable with
+# `make logs`; the pipeline/cron logs in ./log are separate.)
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   qdrant:
     image: qdrant/qdrant:latest
     container_name: qdrant
+    logging: *default-logging
     ports:
       - "${QDRANT_REST_PORT:-6333}:6333"   # REST API / Dashboard
       - "${QDRANT_GRPC_PORT:-6334}:6334"   # gRPC API
@@ -12,6 +23,7 @@ services:
   api:
     build: ./api
     container_name: ratsinfo-api
+    logging: *default-logging
     ports:
       - "${API_PORT:-8000}:8000"          # FastAPI (Swagger UI: /docs)
     environment:
@@ -30,6 +42,7 @@ services:
   web:
     image: nginx:alpine
     container_name: ratsinfo-web
+    logging: *default-logging
     ports:
       - "${WEB_PORT:-8081}:80"            # static frontend
     volumes:
@@ -43,6 +56,7 @@ services:
       context: .
       dockerfile: chat/Dockerfile
     container_name: flenski-chat
+    logging: *default-logging
     ports:
       - "${CHAT_PORT:-8082}:8000"          # Flenski chat UI + backend
     environment:
@@ -55,6 +69,7 @@ services:
   mcp:
     build: ./mcp
     profiles: ["mcp"]              # spawned per MCP client connection, not with `make up`
+    logging: *default-logging
     environment:
       API_URL: ${API_INTERNAL_URL:-http://api:8000}
       MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:-}
@@ -63,6 +78,7 @@ services:
   mcp-http:
     build: ./mcp
     container_name: ratsinfo-mcp
+    logging: *default-logging
     ports:
       - "${MCP_HTTP_PORT:-8003}:8000"     # MCP streamable HTTP (endpoint: /mcp)
     environment:
@@ -75,6 +91,7 @@ services:
   scraper:
     build: .
     profiles: ["scrape"]          # only started via `docker compose run scraper`
+    logging: *default-logging
     # NOTE: no dependency on the api service on purpose: the ingest reports
     # its token usage to the API, but that report is best effort (a missing
     # API just prints a note). Making api a dependency here lets a bare

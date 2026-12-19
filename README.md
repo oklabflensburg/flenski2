@@ -82,8 +82,17 @@ window, so documents published late for a meeting are still found) and
 ingests everything new. On the server, run it nightly as the deploy user:
 
 ```cron
-0 3 * * * cd /opt/flenski && ./scripts/cron_refresh.sh >> cron.log 2>&1
+0 3 * * * cd /opt/flenski && ./scripts/cron_refresh.sh
 ```
+
+Every run logs itself into `log/`: the full output goes to
+`log/cron_refresh_<timestamp>.log` (one file per run, the oldest 30 are
+pruned automatically) and one summary line per run is appended to
+`log/cron_refresh.log`. No crontab redirect is needed. The pipeline
+scripts log their runs there as well (`scrape_*.log`, `recherche_*.log`,
+`ingest_*.log`, via `scripts/runlog.py`), so manual `make scrape` /
+`make ingest` runs leave the same trace. Container logs stay with
+Docker (`make logs`) and rotate at 10 MB × 3 files per service.
 
 Only one ingest can run at a time: the ingest takes a lock file
 (`data/ingest.lock`) and a second run — cron or manual — refuses to
@@ -198,9 +207,10 @@ and are not ingested).
 ├── scripts/
 │   ├── build_index_stats.py   # index statistics cache from the Qdrant collection
 │   ├── create_collection.py   # Qdrant collection from the schema
-│   ├── cron_refresh.sh        # cron entry point: scrape + ingest (single-runner lock)
+│   ├── cron_refresh.sh        # cron entry point: scrape + ingest, logs each run into log/
 │   ├── delete_collection.py   # delete the Qdrant collection
-│   └── ingest.py              # download, extract, chunk, embed, upsert
+│   ├── ingest.py              # download, extract, chunk, embed, upsert
+│   └── runlog.py              # mirrors script output into log/<script>_<timestamp>.log
 ├── api/                       # FastAPI: /health, /search
 ├── web/                       # German search UI (static)
 ├── chat/                      # Flenski: FastAPI backend + static UI
@@ -210,6 +220,7 @@ and are not ingested).
 │   ├── documents.schema.json  # JSON schema of the export
 │   ├── ingest_state.json      # incremental ingest state
 │   └── pdf_cache/             # downloaded PDFs, deleted after successful ingest (large/: skipped, >10 MB)
+├── log/                       # run logs: cron_refresh, scrape, recherche, ingest (gitignored)
 ├── specs/hybrid-collection/   # spec and task tracking
 ├── manage.py                  # interactive management menu
 └── docker-compose.yml

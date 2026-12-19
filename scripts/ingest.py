@@ -59,6 +59,8 @@ import pymupdf
 from fastembed import SparseTextEmbedding
 from mistralai.client import Mistral
 
+import runlog   # scripts/runlog.py (the script's directory is on sys.path)
+
 DOCUMENTS_PATH_DEFAULT = "data/documents.json"
 PDF_CACHE_DIR = "data/pdf_cache"
 PDF_CACHE_LARGE_DIR = os.path.join(PDF_CACHE_DIR, "large")  # oversized PDFs, not ingested
@@ -349,6 +351,7 @@ def release_lock() -> None:
 # Main program
 # ---------------------------------------------------------------------------
 def main() -> None:
+    runlog.setup("ingest")   # mirror all output into log/ingest_<timestamp>.log
     start = time.perf_counter()
     usage = {"prompt": 0}   # Mistral embedding tokens, for the statistics
     parser = argparse.ArgumentParser(

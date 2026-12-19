@@ -30,6 +30,8 @@ from http.cookiejar import CookieJar
 
 from bs4 import BeautifulSoup
 
+import scripts.runlog as runlog
+
 BASE_URL = "https://ratsinfo.flensburg.de"
 CALENDAR_PAGE = BASE_URL + "/termine"
 EVENTS_URL = BASE_URL + "/termine/json/Sitzungstermine/"
@@ -164,6 +166,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
+    runlog.setup("scrape")   # mirror all output into log/scrape_<timestamp>.log
     args = parse_args()
     client = HttpClient()
 

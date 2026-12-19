@@ -16,5 +16,10 @@ __pycache__/
 # Scraped data
 data/
 
+# Logs written by the pipeline scripts and cron_refresh.sh
+# (runtime artifacts; the folder itself is kept via .gitkeep)
+log/*
+!log/.gitkeep
+
 # macOS
 .DS_Store

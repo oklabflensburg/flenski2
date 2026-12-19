@@ -48,6 +48,8 @@ from http.cookiejar import CookieJar
 
 from bs4 import BeautifulSoup
 
+import scripts.runlog as runlog
+
 BASE_URL = "https://ratsinfo.flensburg.de"
 USER_AGENT = "FlensburgRatsinfoScraper/1.0 (+local analysis)"
 
@@ -439,6 +441,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
+    runlog.setup("recherche")   # mirror all output into log/recherche_<timestamp>.log
     args = parse_args()
     client = HttpClient()
 
