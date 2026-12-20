@@ -55,18 +55,24 @@ scrape.py ──▶ data/documents.json ──▶ scripts/ingest.py ──▶ Qd
   Vite build runs inside the Docker image build). Displays the RSS
   digests with source-document links, plus a time navigation over the
   digest archive; a language switcher (de/da/en/fr) localizes the UI
-  and switches the fetched digest files (older archived digests fall
-  back to German). Its nginx container mounts `data/rss` at `/rss/` so
-  the app fetches everything same-origin (no CORS). Public at
+  and switches the fetched digest files — digests that were never
+  generated in the chosen language are retrieved in German and then
+  translated on the fly via the chat backend's `/translate` endpoint
+  (same-origin proxy in the news nginx), with a session cache and a
+  German fallback if the translation fails. Its nginx container mounts
+  `data/rss` at `/rss/` so the app fetches everything same-origin
+  (no CORS). Public at
   `flensnews.hendrikgoebel.de`, no basic auth (site file:
   `deploy/nginx-flensnews.conf`).
 - `chat/` – Flenski backend: spawns the MCP server per request, exposes
   `search` to the Mistral chat model (agentic RAG, ≤4 tool rounds);
   answers in the UI-selected language (de/da/en/fr) via the system
   prompt plus per-round language reminders — searches stay German.
-  `chat/rag.py` holds the shared prompt/tool/MCP machinery, `chat/rss.py`
-  the RSS digest library (structured digest + translation + RSS
-  rendering, per period and language) used
+  Also serves `POST /translate` (German text/HTML → da/en/fr) which
+  FlensNews uses to translate retrieved German-only digests on the
+  fly. `chat/rag.py` holds the shared prompt/tool/MCP machinery,
+  `chat/rss.py` the RSS digest library (structured digest +
+  translation + RSS rendering, per period and language) used
   by the cron job, not by the chat service itself.
 - `mcp/` – MCP server (`search`, `health`), stdio via `docker compose run`,
   streamable HTTP via the `mcp-http` service.

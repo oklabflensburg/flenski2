@@ -198,13 +198,16 @@ Flenski answers citizen questions in German by default; the UI offers an
 answer-language chooser (Deutsch, Dansk, English, Français) — the chat
 model then translates its answer into the selected language, while the
 underlying searches stay German because the documents are German. The
-backend is an MCP *client*:
-it spawns the MCP search server per request and exposes the `search` tool to
-the Mistral chat model via function calling (agentic RAG, up to 4 tool
-rounds). The system prompt includes today's date (Europe/Berlin) so relative
-time expressions ("dieses Jahr") resolve into date filters. Every answer
-shows its sources (links to the PDFs) and a collapsible trace of the executed
-searches.
+backend is an MCP *client*: it spawns the MCP search server per request
+and exposes the `search` tool to the Mistral chat model via function
+calling (agentic RAG, up to 4 tool rounds). The system prompt includes
+today's date (Europe/Berlin) so relative time expressions ("dieses
+Jahr") resolve into date filters. Every answer shows its sources
+(links to the PDFs) and a collapsible trace of the executed searches.
+Besides `POST /chat`, the backend exposes `POST /translate` (German
+text/HTML → da/en/fr, used by FlensNews for on-the-fly translation of
+retrieved German-only digests; the news container proxies it
+same-origin).
 
 ### RSS feeds (Tages-, Wochen- und Monatsrückblick)
 
@@ -285,9 +288,15 @@ summary to one or two sentences.
 card view. A language switcher in the header (Deutsch, Dansk, English,
 Français) switches the whole site — UI, calendar, date formats and the
 fetched digest files — to the chosen language; digests archived before
-their language variants exist fall back to German. Links to the source
-documents (Sitzungen, Anträge, Beschlüsse) are rendered directly in the
-articles. Users pick a day, a
+their language variants exist fall back to German — and are then
+translated on the fly: when the app retrieves a digest that was never
+generated in the chosen language, it has the chat backend (which owns
+the Mistral connection) translate the retrieved description via
+`POST /translate`, proxied same-origin as `/translate` by the news
+container; the translation is cached for the session and the German
+original is shown if the translation fails. Links to the source
+documents (Sitzungen, Anträge, Beschlüsse) are rendered directly in
+the articles. Users pick a day, a
 week or a month (Tag/Woche/Monat buttons plus a calendar; days with an
 available digest are marked with a dot) and see the matching summary —
 every digest is archived (see above) and the calendar navigates the

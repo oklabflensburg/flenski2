@@ -282,12 +282,55 @@ export async function fetchArchiveIndex() {
   }
 }
 
-// The stored feed of an archive entry in the chosen language, falling
-// back to the German copy when the entry predates the language
-// feature (or the language was not generated for it).
-export function fetchArchivedFeed(entry, language = 'de') {
+// The stored feed of an archive entry in the chosen language. Entries
+// predating the language feature (or generated with --language de)
+// only exist in German: their German file is fetched and translated
+// right after retrieval via the chat backend (POST /translate,
+// same-origin proxy to the Mistral connection). If the translation
+// fails (offline, backend down), the German description is shown
+// as-is. Translations are cached per digest and language for the
+// session.
+const translationCache = new Map() // `${guid}|${language}` -> HTML
+
+async function translateDescription(html, language, key) {
+  const cacheKey = `${key}|${language}`
+  if (translationCache.has(cacheKey)) return translationCache.get(cacheKey)
+  const res = await fetch('/translate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: html, language }),
+  })
+  if (!res.ok) {
+    throw new Error(`Übersetzung nicht möglich (Status ${res.status})`)
+  }
+  const data = await res.json()
+  translationCache.set(cacheKey, data.text)
+  return data.text
+}
+
+export async function fetchArchivedFeed(entry, language = 'de') {
   const file = entry.files?.[language] ?? entry.file
-  return fetchFeedXml(`/rss/${file}`)
+  const items = await fetchFeedXml(`/rss/${file}`)
+  // German-only fallback: translate the retrieved description into
+  // the chosen language (previously cached translations are free)
+  if (language !== 'de' && !entry.files?.[language]) {
+    return Promise.all(
+      items.map(async (item) => {
+        const key = item.guid || item.title || entry.start
+        try {
+          const description = await translateDescription(
+            item.description,
+            language,
+            key,
+          )
+          return { ...item, description }
+        } catch {
+          return item // graceful fallback: show the German original
+        }
+      }),
+    )
+  }
+  return items
 }
 
 // --- date resolution -----------------------------------------------------

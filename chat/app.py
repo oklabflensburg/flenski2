@@ -14,6 +14,11 @@ Endpoints:
                 {"type": "delta", "text"} per answer token
                 {"type": "done", "sources": [...], "searches": [...]} at the end
                 {"type": "error", "detail"} on failure
+  POST /translate - {"text": "<German text or HTML>", "language": "da|en|fr"}
+                -> {"text": "<translated>"}; used by FlensNews to
+                translate German-only archive digests into the chosen
+                language at retrieval time (the pre-generated language
+                feeds are always preferred)
   GET  /       - static chat frontend
 
 Every chat turn is reported to the statistics endpoint of the API
@@ -26,6 +31,8 @@ import json
 import logging
 import time
 import urllib.request
+from html import escape as html_escape
+from html.parser import HTMLParser
 from typing import Any, AsyncIterator
 
 from fastapi import FastAPI, HTTPException
@@ -224,6 +231,173 @@ async def chat(request: ChatRequest) -> StreamingResponse:
         media_type="application/x-ndjson",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+# ---------------------------------------------------------------------------
+# Translation of retrieved German content (used by FlensNews for archive
+# digests that predate their pre-generated language variants)
+# ---------------------------------------------------------------------------
+
+# Bound on the text to translate: generous enough for a full digest
+# description (HTML), small enough to keep a misused endpoint cheap.
+MAX_TRANSLATE_LENGTH = 50000
+MAX_TRANSLATE_SEGMENTS = 400
+
+# The HTML is NOT sent to the model (chat models do not reliably
+# reproduce large markup verbatim). Instead, the translatable text
+# segments are extracted, translated as a numbered list and
+# re-assembled into the untouched markup — structure, tags and links
+# cannot get lost in translation.
+TRANSLATION_ADDON = (
+    "\n\nZusatz für diese Aufgabe: Du übersetzt die nummerierten "
+    "deutschen Textabschnitte in die Antwortsprache.\n"
+    "- Übersetze JEDES Segment einzeln; die Abschnittsnummern bleiben "
+    "unverändert und jedes Segment bleibt ein eigener Eintrag.\n"
+    "- Übersetze nur den Text: Zahlen, Daten und URLs bleiben exakt "
+    "wie im Original. Eigennamen von Gremien, Personen und "
+    "Dokumenttiteln bleiben auf Deutsch.\n"
+    "- Gib keine Einleitung oder Kommentare – nur das geforderte JSON."
+)
+
+
+class _HtmlTokenizer(HTMLParser):
+    """Splits HTML into a flat token list:
+    ("tag", raw) for every tag and ("text", data) for character data
+    (entities resolved by HTMLParser). Used to translate only the
+    text of an HTML fragment while keeping the markup intact."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.tokens: list[tuple[str, str]] = []
+
+    def handle_starttag(self, tag, attrs) -> None:
+        self.tokens.append(("tag", self.get_starttag_text() or f"<{tag}>"))
+
+    def handle_startendtag(self, tag, attrs) -> None:
+        self.tokens.append(("tag", self.get_starttag_text() or f"<{tag} />"))
+
+    def handle_endtag(self, tag) -> None:
+        self.tokens.append(("tag", f"</{tag}>"))
+
+    def handle_data(self, data) -> None:
+        self.tokens.append(("text", data))
+
+
+def _extract_segments(html: str) -> tuple[list[tuple[str, str]],
+                                          list[int]]:
+    """Tokenize `html` and number every non-whitespace text segment.
+    Returns (tokens, segment_token_indices): the indices into `tokens`
+    of the text tokens to translate, in document order."""
+    tokenizer = _HtmlTokenizer()
+    tokenizer.feed(html)
+    tokenizer.close()
+    indices = [i for i, (kind, value) in enumerate(tokenizer.tokens)
+               if kind == "text" and value.strip()]
+    return tokenizer.tokens, indices
+
+
+def _reassemble(tokens: list[tuple[str, str]],
+                translations: dict[int, str]) -> str:
+    """Rebuild the HTML: tags and whitespace stay as they were,
+    translated text segments replace the originals (leading/trailing
+    whitespace of a segment is preserved)."""
+    out: list[str] = []
+    for i, (kind, value) in enumerate(tokens):
+        if kind == "tag":
+            out.append(value)
+        elif i in translations:
+            translated = translations[i]
+            leading = value[:len(value) - len(value.lstrip())]
+            trailing = value[len(value.rstrip()):]
+            out.append(f"{leading}{html_escape(translated, quote=False)}"
+                       f"{trailing}")
+        else:
+            out.append(html_escape(value, quote=False))
+    return "".join(out)
+
+
+_TRANSLATE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "translations": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "n": {"type": "integer"},
+                    "text": {"type": "string"},
+                },
+                "required": ["n", "text"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["translations"],
+    "additionalProperties": False,
+}
+
+_TRANSLATE_RESPONSE_FORMAT = {
+    "type": "json_schema",
+    "json_schema": {"schema": _TRANSLATE_SCHEMA,
+                    "name": "translations", "strict": True},
+}
+
+
+class TranslateRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=MAX_TRANSLATE_LENGTH)
+    # German needs no translation — the endpoint is for the other
+    # publish languages (same set as rag.ANSWER_LANGUAGES minus de).
+    language: str = Field(pattern="^(da|en|fr)$")
+
+
+@app.post("/translate")
+async def translate(request: TranslateRequest) -> dict[str, str]:
+    """Translate a German HTML fragment (a retrieved digest
+    description) into da/en/fr: the text segments are extracted,
+    translated as a numbered list in ONE completion (structured
+    output) and re-assembled into the untouched markup. Used by
+    FlensNews to translate archive digests that only exist in German
+    into the reader's chosen language, right after retrieval."""
+    if not MISTRAL_API_KEY:
+        raise HTTPException(status_code=503, detail="MISTRAL_API_KEY is not set")
+
+    tokens, segment_indices = _extract_segments(request.text)
+    if not segment_indices:
+        return {"text": request.text}
+    if len(segment_indices) > MAX_TRANSLATE_SEGMENTS:
+        raise HTTPException(status_code=422, detail="zu viele Textabschnitte")
+
+    numbered = "\n".join(
+        f"{n}: {tokens[i][1].strip()}"
+        for n, i in enumerate(segment_indices, start=1))
+    client = Mistral(api_key=MISTRAL_API_KEY)
+    messages: list[dict[str, Any]] = [
+        {"role": "system",
+         "content": system_prompt(request.language) + TRANSLATION_ADDON},
+        {"role": "user", "content": numbered},
+    ]
+    try:
+        resp = await client.chat.complete_async(
+            model=CHAT_MODEL, messages=messages,
+            response_format=_TRANSLATE_RESPONSE_FORMAT)
+    except Exception as err:
+        log.exception("translation failed")
+        raise HTTPException(
+            status_code=502,
+            detail=f"Mistral-API-Fehler: {str(err)[:500]}",
+        ) from err
+
+    try:
+        data = json.loads(resp.choices[0].message.content or "{}")
+        by_number = {item["n"]: item["text"] for item in data["translations"]}
+    except (json.JSONDecodeError, KeyError, TypeError):
+        raise HTTPException(status_code=502, detail="Übersetzung unleserlich")
+
+    # Segments the model skipped stay German — never lost, never empty
+    translations = {segment_indices[n - 1]: text
+                    for n, text in by_number.items()
+                    if 1 <= n <= len(segment_indices) and text}
+    return {"text": _reassemble(tokens, translations)}
 
 
 async def chat_turn(request: ChatRequest, usage: dict[str, int],

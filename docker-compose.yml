@@ -75,6 +75,7 @@ services:
       - "${NEWS_PORT:-8083}:80"            # FlensNews PWA (mobile-first)
     volumes:
       - ./data/rss:/var/www/rss:ro          # RSS digests, fetched same-origin
+    depends_on: [chat]                       # /translate proxy target
     restart: unless-stopped
 
   rss:
