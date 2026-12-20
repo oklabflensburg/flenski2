@@ -106,6 +106,19 @@ def action_ingest() -> None:
     make("ingest", f"ARGS={args}".strip())
 
 
+def action_rss() -> None:
+    print("\nGenerate RSS digests into data/rss/feed_<period>.xml")
+    print("  1) daily  2) weekly  3) monthly  4) all")
+    choice = ask("  Period", "4")
+    period = {"1": "daily", "2": "weekly", "3": "monthly"}.get(choice)
+    if choice == "4":
+        make("rss")
+    elif period:
+        make("rss", f"ARGS=--period {period}")
+    else:
+        print("  Invalid choice.")
+
+
 def action_logs() -> None:
     print("\nFollow logs (Ctrl+C to return to the menu)")
     print("  1) qdrant  2) api  3) web  4) all")
@@ -158,6 +171,7 @@ MENU = """
 11) Rebuild images
 12) Remove containers, keep data
 13) Remove containers AND data   (destructive!)
+14) Generate RSS digests (period prompt)
  0) Exit
 """
 
@@ -175,6 +189,7 @@ ACTIONS = {
     "11": lambda: make("build"),
     "12": lambda: make("clean"),
     "13": action_purge,
+    "14": action_rss,
 }
 
 

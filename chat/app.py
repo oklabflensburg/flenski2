@@ -7,7 +7,8 @@ mcp/server.py) and exposes its `search` tool to the Mistral chat model as a
 function-calling tool (agentic RAG). The chat UI is served from ./static.
 
 Endpoints:
-  POST /chat  - conversation turn: {"messages": [{"role", "content"}, ...]}
+  POST /chat  - conversation turn: {"messages": [{"role", "content"}, ...],
+                "language": "de|da|en|fr"} (optional, default "de")
                 answered as an NDJSON event stream:
                 {"type": "search", ...}   per tool search (live transparency)
                 {"type": "delta", "text"} per answer token
@@ -34,8 +35,9 @@ from mistralai.client import Mistral
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from rag import (API_URL_FOR_MCP, CHAT_MODEL, MAX_TOOL_ROUNDS, MISTRAL_API_KEY,
-                 SEARCH_TOOL, mcp_search, system_prompt)
+from rag import (ANSWER_LANGUAGES, API_URL_FOR_MCP, CHAT_MODEL,
+                 MAX_TOOL_ROUNDS, MISTRAL_API_KEY, SEARCH_TOOL,
+                 language_reminder, mcp_search, system_prompt)
 
 MAX_HISTORY = 12
 # Generous bound: assistant answers sent back as conversation history can be
@@ -122,6 +124,10 @@ class ChatMessage(BaseModel):
 
 class ChatRequest(BaseModel):
     messages: list[ChatMessage] = Field(min_length=1, max_length=30)
+    # Answer language chosen in the UI (keys of rag.ANSWER_LANGUAGES);
+    # the model translates its answer into it. Searches stay German.
+    language: str = Field(default="de",
+                          pattern="^(%s)$" % "|".join(ANSWER_LANGUAGES))
 
 
 # ---------------------------------------------------------------------------
@@ -184,6 +190,9 @@ async def chat(request: ChatRequest) -> StreamingResponse:
     """One conversation turn as an NDJSON event stream: `search` events while
     the model researches, `delta` events per answer token, a final `done`
     event with sources and searches, `error` on failure.
+    The answer is translated into request.language (de/da/en/fr, default
+    de) via the system prompt; searches stay German because the
+    documents are German.
     Every turn (success or error) is reported to the statistics endpoint
     of the API (POST /stats/track) - the question itself is not sent."""
     if not MISTRAL_API_KEY:
@@ -229,13 +238,21 @@ async def chat_turn(request: ChatRequest, usage: dict[str, int],
     history = [msg.model_dump() for msg in request.messages[-MAX_HISTORY:]]
 
     messages: list[dict[str, Any]] = [
-        {"role": "system", "content": system_prompt()},
+        {"role": "system", "content": system_prompt(request.language)},
         *history,
     ]
     sources: dict[str, dict] = {}
     searches: list[dict[str, Any]] = []
+    # Keep the answer language visible right before every model round:
+    # the German tool results easily drown out the system prompt otherwise.
+    reminder = language_reminder(request.language)
+
+    def ensure_reminder() -> None:
+        if reminder and messages[-1] != {"role": "system", "content": reminder}:
+            messages.append({"role": "system", "content": reminder})
 
     for _ in range(MAX_TOOL_ROUNDS):
+        ensure_reminder()
         answer_parts: list[str] = []
         round_tool_calls: dict[int, dict[str, str]] = {}
         async for text in stream_round(client, usage, messages,
@@ -297,6 +314,7 @@ async def chat_turn(request: ChatRequest, usage: dict[str, int],
                              "name": tc["name"], "content": result_text})
 
     # Tool budget exhausted: ask for the final answer without tools
+    ensure_reminder()
     answer_parts = []
     unused_calls: dict[int, dict[str, str]] = {}
     async for text in stream_round(client, usage, messages, None,

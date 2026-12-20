@@ -27,8 +27,8 @@ Scrape (SD.NET RIM) ──▶ data/documents.json ──▶ Ingest (chunk, embed
 | Qdrant    | http://localhost:6333 (REST, dashboard) | Vector database, hybrid collection `documents`    |
 | API       | http://localhost:8000 (docs: `/docs`)  | Search API (`POST /search`), health check, statistics dashboard (`/`, JSON: `GET /stats`) |
 | Web       | http://localhost:8081                  | Search UI with filters, modes, recency boost      |
-| Flenski   | http://localhost:8082                  | German AI chat assistant for citizens            |
-| FlensNews | http://localhost:8083                  | German news PWA reading the RSS digests          |
+| Flenski   | http://localhost:8082                  | AI chat assistant for citizens (answers in de/da/en/fr) |
+| FlensNews | http://localhost:8083                  | News PWA (de/da/en/fr) reading the RSS digests    |
 | Scraper   | – (run on demand)                      | Scrapes meetings and PDFs into `data/`            |
 | MCP       | – (spawned per client connection)      | MCP tools `search` and `health`                   |
 
@@ -149,7 +149,7 @@ with `make index-stats`.
 | `make reset`          | WARNING: delete the Qdrant collection and all pipeline files: `documents.json`, PDF cache, fastembed cache, ingest state |
 | `make ingest`         | Index documents. `ARGS="--dry-run"` or `ARGS="--rebuild"`         |
 | `make index-stats`    | Rebuild the index statistics cache from the Qdrant collection    |
-| `make rss`            | Generate the RSS digests into `data/rss/feed_<period>.xml`. `ARGS="--period daily"` (default: daily, weekly, monthly) |
+| `make rss`            | Generate the RSS digests into `data/rss/` (all periods, all languages). `ARGS="--period daily --language de"` |
 | `make menu`           | Interactive management menu (alternative to the targets)          |
 | `make mcp-test`       | Test the MCP server (list tools, health check, search)            |
 | `make mcp`            | Print MCP registration snippets for MCP clients                   |
@@ -194,7 +194,11 @@ Other clients:
 
 ## Flenski (chat assistant)
 
-Flenski answers citizen questions in German. The backend is an MCP *client*:
+Flenski answers citizen questions in German by default; the UI offers an
+answer-language chooser (Deutsch, Dansk, English, Français) — the chat
+model then translates its answer into the selected language, while the
+underlying searches stay German because the documents are German. The
+backend is an MCP *client*:
 it spawns the MCP search server per request and exposes the `search` tool to
 the Mistral chat model via function calling (agentic RAG, up to 4 tool
 rounds). The system prompt includes today's date (Europe/Berlin) so relative
@@ -232,23 +236,40 @@ and its own cron schedule, after the nightly refresh at 03:00:
 | Wochenrückblick | `data/rss/feed_weekly.xml`  | previous calendar week (Mon–Sun) | Mondays, 04:40      |
 | Monatsrückblick | `data/rss/feed_monthly.xml` | previous calendar month (1st–last) | 1st of month, 04:50 |
 
+**Publish languages**: every digest is published in German, Dansk,
+English and Français (the same languages as the chat). The German
+digest is the researched original; the others are model translations
+of it (one structured-output call each, identity fields like dates,
+source URLs and committee names restored from the original), so all
+languages report the same facts. German keeps the bare file names
+above; the translations carry a language suffix:
+`feed_daily_da.xml`, `feed_weekly_en.xml`, `feed_monthly_fr.xml` …
+The language is a parameter too (`--language all`, the default and
+what the cron jobs run, or a single `de`/`da`/`en`/`fr`).
+
 The web container serves those files statically at `/rss/`
 (locally e.g. `http://localhost:8081/rss/feed_weekly.xml`). In
 production they are reachable on their own public subdomain
 **https://rssflenski.hendrikgoebel.de** without basic auth — RSS readers
 cannot log in, and the digests are generated exclusively from public
 council documents: `/daily.xml`, `/weekly.xml` and `/monthly.xml` (the
-root and `/feed.xml` serve the weekly digest). Only the finished files
-are public; the generator itself is not exposed over HTTP.
-`FEED_BASE_URL` (default `https://rssflenski.hendrikgoebel.de`) sets the
-public URL the feeds use for their self-reference.
+root and `/feed.xml` serve the weekly digest), with the language
+variants alongside (`/daily_da.xml`, `/weekly_en.xml`, …). Only the
+finished files are public; the generator itself is not exposed over
+HTTP. `FEED_BASE_URL` (default
+`https://rssflenski.hendrikgoebel.de`) sets the public URL the feeds
+use for their self-reference.
 
 Every generated digest is also **archived** (same cron runs): a stored
-copy at `data/rss/archive/<period>/<period>-<period_start>.xml` plus a
-shared index `data/rss/archive/index.json` (newest first, updated
-atomically). The feed files themselves keep carrying only the latest
-digest, as RSS readers expect — the archive is what lets FlensNews
-offer a "go back in time" selection; it fills up with the cron runs.
+copy per language — German at
+`data/rss/archive/<period>/<period>-<period_start>.xml`, translations
+at `data/rss/archive/<period>/<language>/<period>-<period_start>.xml`
+— plus a shared index `data/rss/archive/index.json` (newest first,
+updated atomically; each entry carries a `files` map of language →
+path, plus the legacy German `file` key). The feed files themselves
+keep carrying only the latest digest, as RSS readers expect — the
+archive is what lets FlensNews offer a "go back in time" selection; it
+fills up with the cron runs.
 The digests link to the source documents in the
 Ratsinformationssystem wherever the research found URLs — meeting
 headings, every Thema (falling back to the meeting's document when a
@@ -259,10 +280,14 @@ summary to one or two sentences.
 
 ### FlensNews (news PWA)
 
-**FlensNews** is the news website for citizens: a German, mobile-first
+**FlensNews** is the news website for citizens: a mobile-first
 **PWA** (Vue 3 + PrimeVue) that displays the RSS digests in a readable
-card view. Links to the source documents (Sitzungen, Anträge,
-Beschlüsse) are rendered directly in the articles. Users pick a day, a
+card view. A language switcher in the header (Deutsch, Dansk, English,
+Français) switches the whole site — UI, calendar, date formats and the
+fetched digest files — to the chosen language; digests archived before
+their language variants exist fall back to German. Links to the source
+documents (Sitzungen, Anträge, Beschlüsse) are rendered directly in the
+articles. Users pick a day, a
 week or a month (Tag/Woche/Monat buttons plus a calendar; days with an
 available digest are marked with a dot) and see the matching summary —
 every digest is archived (see above) and the calendar navigates the
@@ -306,7 +331,7 @@ and are not ingested).
 │   └── runlog.py              # mirrors script output into log/<script>_<timestamp>.log
 ├── api/                       # FastAPI: /health, /search
 ├── web/                       # German search UI (static)
-├── news/                      # FlensNews: German news PWA (Vue 3 + PrimeVue, Vite build in Docker)
+├── news/                      # FlensNews: news PWA, de/da/en/fr (Vue 3 + PrimeVue, Vite build in Docker)
 ├── chat/                      # Flenski: FastAPI backend + static UI
 ├── mcp/                       # MCP server (search, health)
 ├── data/

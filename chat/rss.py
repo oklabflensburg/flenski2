@@ -13,6 +13,13 @@ per period: a detailed summary plus the structured details of every
 meeting. The entry's guid is stable for the period, so a regenerated
 feed UPDATES the entry in feed readers instead of duplicating it.
 
+Besides the German original, the digest is published in Dansk,
+English and Français (see LANGUAGES): the researched German digest is
+translated by the model (translate_digest, same structured schema), so
+every language reports the same facts. The German files keep their
+names (feed_<period>.xml); the translations are written as
+feed_<period>_<language>.xml.
+
 The rendered XML is written to static files (data/rss/feed_<period>.xml)
 that the web container serves at /rss/<file> — publicly on its own
 subdomain, rssflenski.hendrikgoebel.de, without basic auth. The
@@ -33,8 +40,9 @@ from xml.sax.saxutils import escape
 from mistralai.client import Mistral
 from pydantic import BaseModel, Field, ValidationError
 
-from rag import (BERLIN, CHAT_MODEL, MAX_TOOL_ROUNDS, MISTRAL_API_KEY,
-                 SEARCH_TOOL, mcp_search, system_prompt)
+from rag import (ANSWER_LANGUAGES, BERLIN, CHAT_MODEL, MAX_TOOL_ROUNDS,
+                 MISTRAL_API_KEY, SEARCH_TOOL, language_reminder, mcp_search,
+                 system_prompt)
 
 log = logging.getLogger("flenski.rss")
 
@@ -43,28 +51,86 @@ log = logging.getLogger("flenski.rss")
 FEED_BASE_URL = os.environ.get(
     "FEED_BASE_URL", "https://rssflenski.hendrikgoebel.de")
 
+# Languages the digests are published in (same set as the chat's answer
+# languages, rag.ANSWER_LANGUAGES). The German digest is researched by
+# the model; the other languages are translations of it (see
+# translate_digest), so all languages report the same facts. `rss_tag`
+# goes into the feed's <language> element, the other entries localize
+# the rendered feed (period labels, section headings, channel text).
+LANGUAGES: dict[str, dict] = {
+    "de": {"name": "Deutsch", "rss_tag": "de-DE",
+           "on_date": "am",
+           "channel_description": (
+               "Sitzungen, Themen, Anträge und Beschlüsse – automatisch "
+               "recherchiert von Flenski, dem KI-Assistenten für die "
+               "Flensburger Stadtpolitik.")},
+    "da": {"name": "Dansk", "rss_tag": "da-DK",
+           "on_date": "d.",
+           "channel_description": (
+               "Møder, emner, beslutningsforslag og beslutninger – "
+               "automatisk undersøgt af Flenski, AI-assistenten for "
+               "Flensborgs kommunalpolitik.")},
+    "en": {"name": "English", "rss_tag": "en-GB",
+           "on_date": "on",
+           "channel_description": (
+               "Meetings, topics, motions and decisions — automatically "
+               "researched by Flenski, the AI assistant for Flensburg "
+               "city politics.")},
+    "fr": {"name": "Français", "rss_tag": "fr-FR",
+           "on_date": "le",
+           "channel_description": (
+               "Séances, sujets, motions et décisions — recherchés "
+               "automatiquement par Flenski, l'assistant IA de la "
+               "politique municipale de Flensburg.")},
+}
+# "… aus dem Ratsinformationssystem Flensburg" (channel title suffix)
+_CHANNEL_TITLE_SUFFIX = {
+    "de": "aus dem Ratsinformationssystem Flensburg",
+    "da": "fra Flensburgs rådsinformationssystem",
+    "en": "from the Flensburg council information system",
+    "fr": "du système d'information du conseil de Flensburg",
+}
+
+# List section headings inside an entry (Themen/Anträge/Beschlüsse)
+SECTION_HEADINGS = {
+    "de": ("Themen", "Anträge", "Beschlüsse"),
+    "da": ("Emner", "Beslutningsforslag", "Beslutninger"),
+    "en": ("Topics", "Motions", "Decisions"),
+    "fr": ("Sujets", "Motions", "Décisions"),
+}
+
 # Available feed periods: calendar-aligned time windows.
 #   daily:   yesterday
 #   weekly:  the previous calendar week (Mon–Sun)
 #   monthly: the previous calendar month (1st–last day)
-# question is the user-side phrasing of the research question; label is
-# the German name used in the feed titles. Generation is triggered by
-# cron (see the crontab in scripts/generate_rss.py): the daily feed
-# every morning, the weekly feed on Monday morning, the monthly feed on
-# the 1st of each month.
+# `question` is the user-side phrasing of the research question (always
+# German: the search tool queries German documents). `labels` holds the
+# period's display name per language (feed/entry titles, FlensNews
+# headings). Generation is triggered by cron (see the crontab in
+# scripts/generate_rss.py): the daily feed every morning, the weekly
+# feed on Monday morning, the monthly feed on the 1st of each month.
 PERIODS: dict[str, dict] = {
-    "daily": {"label": "Tagesrückblick",
+    "daily": {"labels": {"de": "Tagesrückblick",
+                         "da": "Dagens tilbageblik",
+                         "en": "Daily digest",
+                         "fr": "Résumé quotidien"},
               "question": ("Welche Sitzungen gab es gestern und welche "
                            "Themen wurden behandelt? Welche Anträge gab "
                            "es? Welche Beschlüsse gab es?")},
-    "weekly": {"label": "Wochenrückblick",
+    "weekly": {"labels": {"de": "Wochenrückblick",
+                          "da": "Ugens tilbageblik",
+                          "en": "Weekly digest",
+                          "fr": "Résumé hebdomadaire"},
                "question": ("Welche Sitzungen gab es in der letzten Woche "
                             "und welche Themen wurden behandelt? Welche "
                             "Anträge gab es? Welche Beschlüsse gab es?")},
-    "monthly": {"label": "Monatsrückblick",
+    "monthly": {"labels": {"de": "Monatsrückblick",
+                           "da": "Månedens tilbageblik",
+                           "en": "Monthly digest",
+                           "fr": "Résumé mensuel"},
                 "question": ("Welche Sitzungen gab es im letzten Monat "
-                             "und welche Themen wurden behandelt? Welche "
-                             "Anträge gab es? Welche Beschlüsse gab es?")},
+                              "und welche Themen wurden behandelt? Welche "
+                              "Anträge gab es? Welche Beschlüsse gab es?")},
 }
 
 DIGEST_ADDON = (
@@ -334,6 +400,94 @@ async def generate_digest(client: Mistral,
     return digest, usage
 
 
+# The translation of a digest (see translate_digest): the German
+# research result rendered into another publish language. The model
+# translates ONLY the text fields; identity fields (dates, URLs,
+# committee names, list structure) are enforced back onto the source
+# values after validation, so a translation can never invent or lose
+# a source link.
+TRANSLATION_ADDON = (
+    "\n\nZusatz für diese Aufgabe: Du übersetzt ein bereits "
+    "recherchiertes RSS-Digest (JSON) vom Deutschen in die "
+    "Antwortsprache.\n"
+    "- Übersetze NUR die Textfelder: 'summary' (gesamt und je Sitzung), "
+    "die Titel der Themen, Anträge und Beschlüsse sowie die kurzen "
+    "Ergebnisfelder 'decision' und 'result' (z. B. 'angenommen' → "
+    "entsprechendes Wort der Zielsprache).\n"
+    "- Behalte ALLE anderen Felder unverändert bei: 'committee', 'date', "
+    "'period_start', 'period_end', alle 'source_url' und die gesamte "
+    "Listenstruktur (gleiche Anzahl Einträge, gleiche Reihenfolge, "
+    "leere Listen bleiben leer).\n"
+    "- Halte die Struktur der 'summary' genau so wie im Original "
+    "(Einleitungssatz, '- '-Aufzählung pro Sitzung).\n"
+    "- Übersetze bürgerfreundlich und ohne Fachjargon; Eigennamen von "
+    "Gremien bleiben unübersetzt.\n"
+    "- Gib das Ergebnis als strukturiertes JSON zurück, das dem "
+    "geforderten Schema folgt."
+)
+
+
+def _restore_source_fields(source: Digest,
+                            translated: Digest) -> Digest:
+    """Enforce the identity fields of the German source digest onto its
+    translation: period, dates, committee names and all source URLs
+    come from the research result, never from the translation model.
+    Meetings/lists are paired by position (the prompt demands the same
+    structure; a mismatch truncates to the shorter list)."""
+
+    def pair(src: list, dst: list) -> list[tuple]:
+        return list(zip(src, dst))
+
+    translated.period_start = source.period_start
+    translated.period_end = source.period_end
+    for src_m, dst_m in pair(source.meetings, translated.meetings):
+        dst_m.committee = src_m.committee
+        dst_m.date = src_m.date
+        dst_m.source_url = src_m.source_url
+        for src_t, dst_t in pair(src_m.topics, dst_m.topics):
+            dst_t.source_url = src_t.source_url
+        for src_m2, dst_m2 in pair(src_m.motions, dst_m.motions):
+            dst_m2.source_url = src_m2.source_url
+            dst_m2.decision = dst_m2.decision if src_m2.decision else None
+        for src_d, dst_d in pair(src_m.decisions, dst_m.decisions):
+            dst_d.source_url = src_d.source_url
+            dst_d.result = dst_d.result if src_d.result else None
+    return translated
+
+
+async def translate_digest(client: Mistral, digest: Digest,
+                            language: str) -> tuple[Digest, dict[str, int]]:
+    """Translate a researched German digest into another publish
+    language (LANGUAGES key, 'de' returns the input unchanged).
+    Structured output (same schema as the research) keeps the digest
+    machine-readable; identity fields are restored from the source
+    afterwards. Returns the translated digest and the token usage."""
+    if language == "de":
+        return digest, {"prompt": 0, "completion": 0}
+
+    messages: list[dict[str, Any]] = [
+        {"role": "system",
+         "content": system_prompt(language) + TRANSLATION_ADDON},
+        {"role": "user",
+         "content": json.dumps(digest.model_dump(), ensure_ascii=False)},
+    ]
+    reminder = language_reminder(language)
+    if reminder:
+        messages.append({"role": "system", "content": reminder})
+
+    resp = await client.chat.complete_async(
+        model=CHAT_MODEL, messages=messages,
+        response_format=DIGEST_RESPONSE_FORMAT)
+    usage = {"prompt": 0, "completion": 0}
+    if resp.usage is not None:
+        usage["prompt"] = resp.usage.prompt_tokens or 0
+        usage["completion"] = resp.usage.completion_tokens or 0
+
+    translated = Digest.model_validate_json(
+        resp.choices[0].message.content or "{}")
+    return _restore_source_fields(digest, translated), usage
+
+
 # ---------------------------------------------------------------------------
 # RSS 2.0 rendering
 # ---------------------------------------------------------------------------
@@ -491,15 +645,18 @@ def _is_procedural_topic(title: str) -> bool:
     )
 
 
-def meeting_section(meeting: DigestMeeting) -> str:
+def meeting_section(meeting: DigestMeeting,
+                    language: str = "de") -> str:
     """One meeting as an HTML section inside the feed entry: heading
     (with a link to the source document if known) and the meeting's
     topics, motions and decisions as lists. Titles of motions and
     decisions link to their source documents when the digest carries
-    a URL for them."""
+    a URL for them. Section headings are localized (`language` is a
+    LANGUAGES key)."""
+    on_date = LANGUAGES.get(language, LANGUAGES["de"])["on_date"]
     date_str = meeting.date or ""
     heading = escape(meeting.committee) + \
-        (f" am {escape(date_str)}" if date_str else "")
+        (f" {on_date} {escape(date_str)}" if date_str else "")
     if meeting.source_url:
         heading = (f'<a href="{escape(meeting.source_url)}" '
                    f'target="_blank" rel="noopener">{heading}</a>')
@@ -518,17 +675,20 @@ def meeting_section(meeting: DigestMeeting) -> str:
     decisions = [d for d in meeting.decisions
                  if d.title and d.title.strip()]
 
+    topics_label, motions_label, decisions_label = \
+        SECTION_HEADINGS.get(language, SECTION_HEADINGS["de"])
+
     # every topic links to its source document; without a topic URL
     # the meeting's document is the best available source.
-    parts.append(_ul("Themen", [
+    parts.append(_ul(topics_label, [
         f"<li>{_link(t.title, t.source_url or meeting.source_url)}</li>"
         for t in topics
     ]))
-    parts.append(_ul("Anträge", [
+    parts.append(_ul(motions_label, [
         _li_detail(_link(m.title, m.source_url), m.decision)
         for m in motions
     ]))
-    parts.append(_ul("Beschlüsse", [
+    parts.append(_ul(decisions_label, [
         _li_detail(_link(d.title, d.source_url), d.result)
         for d in decisions
     ]))
@@ -539,19 +699,27 @@ def meeting_section(meeting: DigestMeeting) -> str:
 
 
 def render_feed(digest: Digest, base_url: str,
-                period: str = "weekly") -> str:
+                period: str = "weekly",
+                language: str = "de") -> str:
     """RSS 2.0 XML with EXACTLY ONE entry per period: the detailed
     summary plus the structured details of every meeting, all in the
     entry's description. The guid is stable for the period, so a
     regenerated feed UPDATES the existing entry in feed readers (new
-    pubDate/lastBuildDate) instead of adding a duplicate."""
-    label = PERIODS[period]["label"]
+    pubDate/lastBuildDate) instead of adding a duplicate. `language`
+    (a LANGUAGES key) localizes the channel and section headings; the
+    digest content itself must already be in that language (German
+    research result from generate_digest, translation from
+    translate_digest)."""
+    meta = LANGUAGES.get(language, LANGUAGES["de"])
+    label = PERIODS[period]["labels"][language]
+    title_suffix = _CHANNEL_TITLE_SUFFIX.get(language,
+                                              _CHANNEL_TITLE_SUFFIX["de"])
     built_at = datetime.now(BERLIN)
     # The feed's own public URL, e.g.
     # https://rssflenski.hendrikgoebel.de/weekly.xml (see deploy/
     # nginx-rssflenski.conf) — used for the channel and the entry.
     feed_url = escape(base_url.rstrip("/") + f"/{period}.xml")
-    period_range = f"{escape(digest.period_start)} bis {escape(digest.period_end)}"
+    period_range = f"{escape(digest.period_start)} – {escape(digest.period_end)}"
 
     # Entry content: the (long) summary — one <p> per paragraph — then
     # one section per meeting (newest first) with topics, motions and
@@ -563,15 +731,18 @@ def render_feed(digest: Digest, base_url: str,
     meetings = sorted(digest.meetings, key=lambda m: m.date or "",
                       reverse=True)
     for meeting in meetings:
-        description += meeting_section(meeting)
+        description += meeting_section(meeting, language)
+
+    guid = f"flenski-{period}-{escape(digest.period_start)}"
+    if language != "de":
+        guid += f"-{language}"
 
     items = (
         "    <item>\n"
         f"      <title>{label}: {period_range}</title>\n"
         f"      <link>{feed_url}</link>\n"
         f"      <description><![CDATA[{description}]]></description>\n"
-        f"      <guid isPermaLink=\"false\">flenski-{period}-"
-        f"{escape(digest.period_start)}</guid>\n"
+        f"      <guid isPermaLink=\"false\">{guid}</guid>\n"
         f"      <pubDate>{format_datetime(built_at)}</pubDate>\n"
         "    </item>\n"
     )
@@ -579,13 +750,11 @@ def render_feed(digest: Digest, base_url: str,
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<rss version="2.0">\n'
         "  <channel>\n"
-        f"    <title>Flenski – {label} aus dem Ratsinformationssystem"
-        " Flensburg</title>\n"
+        f"    <title>Flenski – {label} {title_suffix}</title>\n"
         f"    <link>{feed_url}</link>\n"
-        "    <description>Sitzungen, Themen, Anträge und Beschlüsse – "
-        "automatisch recherchiert von Flenski, dem KI-Assistenten für "
-        "die Flensburger Stadtpolitik.</description>\n"
-        "    <language>de-DE</language>\n"
+        f"    <description>{escape(meta['channel_description'])}"
+        "</description>\n"
+        f"    <language>{meta['rss_tag']}</language>\n"
         "    <generator>Flenski</generator>\n"
         f"    <lastBuildDate>{format_datetime(built_at)}</lastBuildDate>\n"
         f"{items}"

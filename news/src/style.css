@@ -37,6 +37,18 @@ body {
   gap: 0.5rem;
 }
 
+/* Language switcher + refresh button, right side of the header */
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.header-actions .language-select {
+  width: 7.5rem;
+}
+
 .brand h1 {
   margin: 0;
   font-size: 1.75rem;
@@ -46,7 +58,7 @@ body {
 }
 
 .brand .accent {
-  color: var(--p-primary-color, #1d4ed8);
+  color: var(--p-primary-color, #ea580c);
 }
 
 .subtitle {
@@ -66,7 +78,7 @@ body {
   max-width: 22rem;
 }
 
-/* days with an available digest get a small blue dot */
+/* days with an available digest get a small primary-colored dot */
 .has-digest {
   position: relative;
   font-weight: 700;
@@ -80,7 +92,7 @@ body {
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: var(--p-primary-color, #1d4ed8);
+  background: var(--p-primary-color, #ea580c);
   transform: translateX(-50%);
 }
 
@@ -177,11 +189,11 @@ body {
 }
 
 .digest li::marker {
-  color: var(--p-primary-color, #1d4ed8);
+  color: var(--p-primary-color, #ea580c);
 }
 
 .digest a {
-  color: var(--p-primary-color, #1d4ed8);
+  color: var(--p-primary-color, #ea580c);
 }
 
 .digest strong {

@@ -23,7 +23,7 @@ export default defineConfig({
         display: 'standalone',
         orientation: 'portrait',
         background_color: '#f8fafc',
-        theme_color: '#1e40af',
+        theme_color: '#c2410c',
         categories: ['news', 'government', 'civic'],
         icons: [
           {

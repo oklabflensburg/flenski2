@@ -91,7 +91,7 @@ ingest: ## Ingest all remaining documents from data/documents.json into Qdrant (
 index-stats: ## Rebuild the index statistics cache (data/index_stats.json) from the Qdrant collection
 	$(COMPOSE) run --rm scraper scripts/build_index_stats.py
 
-rss: ## Generate the RSS digests into data/rss/feed_<period>.xml (ARGS="--period daily"; default: all)
+rss: ## Generate the RSS digests (ARGS="--period daily --language all"; default: all periods, all languages)
 	$(COMPOSE) --profile rss build rss   # always rebuild: deploys skip profiled images (stale code otherwise)
 	$(COMPOSE) run --rm rss python generate_rss.py --output-dir /out $(ARGS)
 

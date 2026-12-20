@@ -7,7 +7,9 @@ collection, then served through a FastAPI search API, a German static web UI,
 an AI chat assistant (Flenski, MCP client + Mistral function calling) and an
 MCP server.
 
-Everything is user-facing German where visible to citizens (web UI, chat);
+Everything is user-facing German where visible to citizens (web UI,
+chat, news) — with de/da/en/fr as supported answer/publish languages
+for the chat, the RSS digests and FlensNews (chosen via UI switchers);
 code, identifiers and comments are English. Match that.
 
 ## Architecture
@@ -30,29 +32,41 @@ scrape.py ──▶ data/documents.json ──▶ scripts/ingest.py ──▶ Qd
   (download → extract → chunk → embed → upsert, incremental via
   `data/ingest_state.json`), `build_index_stats.py`, `generate_rss.py`
   (RSS digests with a `--period` parameter — daily, weekly, monthly —
-  into `data/rss/feed_<period>.xml`, served statically by the web
-  container — publicly at `rssflenski.hendrikgoebel.de`, no basic auth;
-  run via cron with its own schedule per period — daily every morning,
-  weekly on Monday morning, monthly on the 1st of the month — see
-  `scripts/generate_rss.py`). Every generated digest is also archived
-  (`data/rss/archive/<period>/<period>-<start>.xml` plus `index.json`,
-  newest first), which FlensNews uses for its time navigation.
+  and a `--language` parameter — de/da/en/fr, default all; German
+  `feed_<period>.xml`, translations `feed_<period>_<lang>.xml` — into
+  `data/rss/`, served statically by the web container — publicly at
+  `rssflenski.hendrikgoebel.de`, no basic auth; run via cron with its
+  own schedule per period — daily every morning, weekly on Monday
+  morning, monthly on the 1st of the month — see
+  `scripts/generate_rss.py`). The German digest is researched by the
+  model; the other languages are translations of it (same facts,
+  identity fields restored, `chat/rss.py` `translate_digest`). Every
+  generated digest is also archived per language
+  (`data/rss/archive/<period>[/lang]/<period>-<start>.xml` plus
+  `index.json`, newest first, entries carry a `files` language map and
+  a legacy German `file` key), which FlensNews uses for its time
+  navigation.
 - `api/` – FastAPI: `POST /search` (hybrid/lexical/semantic modes, filters,
   recency boost), `/health`, `/stats` dashboard. Request tracking in
   `api/stats/tracking.py`, SQLite at `data/stats.db` (pruned after 90 days; chat
   questions are never stored).
 - `web/` – static German search UI served by nginx, proxies the API.
-- `news/` – FlensNews: German, mobile-first news PWA (Vue 3 + PrimeVue,
+- `news/` – FlensNews: mobile-first news PWA (Vue 3 + PrimeVue,
   Vite build runs inside the Docker image build). Displays the RSS
   digests with source-document links, plus a time navigation over the
-  digest archive; its nginx container mounts `data/rss` at `/rss/` so
+  digest archive; a language switcher (de/da/en/fr) localizes the UI
+  and switches the fetched digest files (older archived digests fall
+  back to German). Its nginx container mounts `data/rss` at `/rss/` so
   the app fetches everything same-origin (no CORS). Public at
   `flensnews.hendrikgoebel.de`, no basic auth (site file:
   `deploy/nginx-flensnews.conf`).
 - `chat/` – Flenski backend: spawns the MCP server per request, exposes
-  `search` to the Mistral chat model (agentic RAG, ≤4 tool rounds).
+  `search` to the Mistral chat model (agentic RAG, ≤4 tool rounds);
+  answers in the UI-selected language (de/da/en/fr) via the system
+  prompt plus per-round language reminders — searches stay German.
   `chat/rag.py` holds the shared prompt/tool/MCP machinery, `chat/rss.py`
-  the RSS digest library (structured digest + RSS rendering, per period) used
+  the RSS digest library (structured digest + translation + RSS
+  rendering, per period and language) used
   by the cron job, not by the chat service itself.
 - `mcp/` – MCP server (`search`, `health`), stdio via `docker compose run`,
   streamable HTTP via the `mcp-http` service.

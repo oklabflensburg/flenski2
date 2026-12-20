@@ -5,6 +5,26 @@ const input = document.getElementById("input");
 const sendBtn = document.getElementById("send-btn");
 const messagesEl = document.getElementById("messages");
 const suggestionsEl = document.getElementById("suggestions");
+const languageEl = document.getElementById("language");
+
+// --- Antwortsprache (vom Backend übersetzt) ---
+
+const LANGUAGE_KEY = "flenski.language";
+
+function currentLanguage() {
+  return languageEl?.value || "de";
+}
+
+if (languageEl) {
+  // Wahl merken (localStorage) und bei künftigen Besuchen wiederherstellen
+  const saved = localStorage.getItem(LANGUAGE_KEY);
+  if (saved && [...languageEl.options].some((o) => o.value === saved)) {
+    languageEl.value = saved;
+  }
+  languageEl.addEventListener("change", () => {
+    localStorage.setItem(LANGUAGE_KEY, currentLanguage());
+  });
+}
 
 // --- Markdown-Rendering (Antworten des Modells sind Markdown) ---
 
@@ -263,7 +283,10 @@ async function ask(question) {
       headers: { "Content-Type": "application/json" },
       // Nur die letzten 12 Nachrichten senden — mehr Nutzt das Backend eh
       // nicht (MAX_HISTORY), und die Liste ist serverseitig auf 30 begrenzt.
-      body: JSON.stringify({ messages: history.slice(-12) }),
+      body: JSON.stringify({
+        messages: history.slice(-12),
+        language: currentLanguage(),
+      }),
     });
 
     if (!response.ok || !response.body) {
