@@ -1,0 +1,167 @@
+<!doctype html>
+<!--
+  TODO (vor dem ersten Deploy ersetzen!):
+  Push auf main deploytet diese Seite automatisch live — ein Impressum
+  mit Platzhaltern ist rechtlich unzulässig (§ 5 DDG). Bitte die
+  Platzhalter [VORNAME NACHNAME], [Straße und Hausnummer], [PLZ],
+  [Ort] und [E-Mail-Adresse] durch die echten Angaben ersetzen und
+  diesen Kommentar entfernen.
+
+  Die Seite ist bewusst eine eigenständige statische HTML-Datei (kein
+  SPA-View) und für Suchmaschinen und Bots gesperrt:
+  - robots.txt: Disallow /impressum (Crawling verboten)
+  - X-Robots-Tag-Header (news/nginx.conf, Location /impressum)
+  - <meta name="robots"> unten im <head>
+  Verlinkt aus dem Footer der PWA (news/src/App.vue).
+-->
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Keine Indexierung, keine Archivierung, keine Snippets -->
+    <meta
+      name="robots"
+      content="noindex, nofollow, noarchive, nosnippet, noodp"
+    />
+    <meta name="theme-color" content="#1e40af" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>Impressum – FlensInfo</title>
+    <style>
+      :root {
+        --primary: #1e40af;
+        --text: #1f2937;
+        --muted: #6b7280;
+        --line: #e5e7eb;
+        --bg: #f8fafc;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --primary: #93c5fd;
+          --text: #e5e7eb;
+          --muted: #9ca3af;
+          --line: #374151;
+          --bg: #0f172a;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 2rem 1.25rem 4rem;
+        background: var(--bg);
+        color: var(--text);
+        font-family:
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          'Helvetica Neue',
+          Arial,
+          sans-serif;
+        line-height: 1.65;
+      }
+      .page {
+        max-width: 42rem;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 1.6rem;
+        margin: 0 0 0.25rem;
+      }
+      h1 .accent {
+        color: var(--primary);
+      }
+      .subtitle {
+        margin: 0 0 2rem;
+        color: var(--muted);
+        font-size: 0.95rem;
+      }
+      h2 {
+        font-size: 1.05rem;
+        margin: 2rem 0 0.5rem;
+      }
+      address {
+        font-style: normal;
+        white-space: pre-line;
+      }
+      a {
+        color: var(--primary);
+      }
+      .note {
+        margin-top: 2rem;
+        padding: 0.9rem 1.1rem;
+        border-left: 3px solid var(--primary);
+        background: rgba(30, 64, 175, 0.06);
+        border-radius: 0.5rem;
+        font-size: 0.9rem;
+        color: var(--muted);
+      }
+      .placeholder {
+        background: #fef08a;
+        color: #713f12;
+        padding: 0 0.25rem;
+        border-radius: 0.25rem;
+      }
+      @media (prefers-color-scheme: dark) {
+        .placeholder {
+          background: #713f12;
+          color: #fef08a;
+        }
+      }
+      .back {
+        display: inline-block;
+        margin-top: 2.5rem;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <h1>Flens<span class="accent">Info</span> – Impressum</h1>
+      <p class="subtitle">
+        Impressum von flensnews.hendrikgoebel.de
+      </p>
+
+      <h2>Angaben gemäß § 5 DDG</h2>
+      <address
+        ><span class="placeholder">Hendrik Göbel</span><br />
+        <span class="placeholder">Nikolaiallee 2</span><br />
+        <span class="placeholder">24937</span> <span class="placeholder">Flensburg</span
+        ><br />
+        Deutschland</address
+      >
+      <p>
+        E-Mail:
+        <a href="mailto:[E-Mail-Adresse]" class="placeholder">oklab@hendrikgoebel.de</a>
+      </p>
+
+      <h2>Verantwortlich für den Inhalt</h2>
+      <p>
+        Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV:
+        <span class="placeholder">Hendrik Göbel</span>, Anschrift wie
+        oben.
+      </p>
+
+      <h2>Über dieses Angebot</h2>
+      <p>
+        FlensInfo ist ein nicht-kommerzielles, automatisiert
+        aufbereitetes Nachrichtenangebot. Die veröffentlichten
+        Rückblicke werden von
+        <a href="https://rssflenski.hendrikgoebel.de">Flenski</a> auf
+        Basis öffentlich zugänglicher Dokumente des
+        <a href="https://ratsinfo.flensburg.de"
+          >Ratsinformationssystems der Stadt Flensburg</a
+        >
+        erstellt. Alle Angaben ohne Gewähr.
+      </p>
+
+      <p class="note">
+        Hinweis: Die Inhalte werden maschinell aus öffentlichen
+        Ratsdokumenten erzeugt und können Fehler enthalten. Sie sind
+        keine offiziellen Verlautbarungen der Stadt Flensburg.
+      </p>
+
+      <a class="back" href="/">← Zurück zu FlensInfo</a>
+    </div>
+  </body>
+</html>

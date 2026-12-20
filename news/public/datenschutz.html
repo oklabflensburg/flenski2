@@ -1,0 +1,202 @@
+<!doctype html>
+<!--
+  TODO (vor dem ersten Deploy ersetzen!):
+  Push auf main deploytet diese Seite automatisch live. Bitte die
+  Platzhalter [VORNAME NACHNAME], [Straße und Hausnummer], [PLZ],
+  [Ort] und [E-Mail-Adresse] durch die echten Angaben ersetzen
+  (identisch zum Impressum, news/public/impressum.html) und diesen
+  Kommentar entfernen.
+
+  Die Seite ist bewusst eine eigenständige statische HTML-Datei (kein
+  SPA-View) und für Suchmaschinen und Bots gesperrt:
+  - robots.txt: Disallow /datenschutz (Crawling verboten)
+  - X-Robots-Tag-Header (news/nginx.conf, Location /datenschutz)
+  - <meta name="robots"> unten im <head>
+  Verlinkt aus dem Footer der PWA (news/src/App.vue).
+-->
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Keine Indexierung, keine Archivierung, keine Snippets -->
+    <meta
+      name="robots"
+      content="noindex, nofollow, noarchive, nosnippet, noodp"
+    />
+    <meta name="theme-color" content="#1e40af" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>Datenschutzerklärung – FlensInfo</title>
+    <style>
+      :root {
+        --primary: #1e40af;
+        --text: #1f2937;
+        --muted: #6b7280;
+        --line: #e5e7eb;
+        --bg: #f8fafc;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --primary: #93c5fd;
+          --text: #e5e7eb;
+          --muted: #9ca3af;
+          --line: #374151;
+          --bg: #0f172a;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 2rem 1.25rem 4rem;
+        background: var(--bg);
+        color: var(--text);
+        font-family:
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          'Helvetica Neue',
+          Arial,
+          sans-serif;
+        line-height: 1.65;
+      }
+      .page {
+        max-width: 42rem;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 1.6rem;
+        margin: 0 0 0.25rem;
+      }
+      h1 .accent {
+        color: var(--primary);
+      }
+      .subtitle {
+        margin: 0 0 2rem;
+        color: var(--muted);
+        font-size: 0.95rem;
+      }
+      h2 {
+        font-size: 1.05rem;
+        margin: 2rem 0 0.5rem;
+      }
+      address {
+        font-style: normal;
+        white-space: pre-line;
+      }
+      a {
+        color: var(--primary);
+      }
+      .placeholder {
+        background: #fef08a;
+        color: #713f12;
+        padding: 0 0.25rem;
+        border-radius: 0.25rem;
+      }
+      @media (prefers-color-scheme: dark) {
+        .placeholder {
+          background: #713f12;
+          color: #fef08a;
+        }
+      }
+      .back {
+        display: inline-block;
+        margin-top: 2.5rem;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <h1>Flens<span class="accent">Info</span> – Datenschutzerklärung</h1>
+      <p class="subtitle">
+        Datenschutzerklärung von flensnews.hendrikgoebel.de
+      </p>
+
+      <h2>1. Verantwortlicher</h2>
+      <address
+        ><span class="placeholder">[VORNAME NACHNAME]</span><br />
+        <span class="placeholder">[Straße und Hausnummer]</span><br />
+        <span class="placeholder">[PLZ]</span> <span class="placeholder">[Ort]</span
+        ><br />
+        Deutschland</address
+      >
+      <p>
+        E-Mail:
+        <a href="mailto:[E-Mail-Adresse]" class="placeholder">[E-Mail-Adresse]</a>
+      </p>
+
+      <h2>2. Überblick: Welche Daten wir verarbeiten</h2>
+      <p>
+        Dieses Angebot speichert keine Nutzerkonten, Profile, Kommentare
+        oder Suchanfragen. Beim Aufruf der Seite fallen ausschließlich
+        die unten beschriebenen technischen Daten an. Wir setzen keine
+        Cookies, keine Analyse- oder Tracking-Tools ein und binden keine
+        Dienste Dritter ein — alle Inhalte (RSS-Rückblicke und
+        Archiv-Index) werden von derselben Domain geladen.
+      </p>
+
+      <h2>3. Server-Logs</h2>
+      <p>
+        Beim Aufruf der Website protokolliert der Webserver
+        automatisch:
+      </p>
+      <ul>
+        <li>IP-Adresse des zugreifenden Geräts</li>
+        <li>Datum und Uhrzeit des Zugriffs</li>
+        <li>abgerufene Ressource (z. B. Seite, RSS-Datei)</li>
+        <li>übertragene Datenmenge und Referrer</li>
+        <li>Browser-Kennung (User-Agent) und Betriebssystem</li>
+      </ul>
+      <p>
+        <strong>Zweck:</strong> technischer Betrieb der Website,
+        Gewährleistung der Sicherheit und Stabilität sowie die
+        Fehleranalyse. <strong>Rechtsgrundlage:</strong> Art. 6 Abs. 1
+        lit. f DSGVO (berechtigtes Interesse an einem sicheren und
+        störungsfreien Betrieb). Die Logs werden
+        <strong>nicht</strong> mit anderen Datenquellen zusammengeführt
+        und nicht zur Analyse von Nutzerverhalten verwendet. Nach
+        <strong>14 Tagen</strong> werden sie automatisch gelöscht.
+      </p>
+
+      <h2>4. Speicherung auf deinem Endgerät</h2>
+      <p>
+        Die App speichert deine gewählte Spracheinstellung lokal in
+        deinem Browser (localStorage, Schlüssel
+        <code>flensnews.language</code>), damit die Seite beim nächsten
+        Besuch wieder in der gewählten Sprache erscheint. Diese
+        Information verlässt dein Endgerät nicht, wird nicht an uns
+        übertragen und kann jederzeit über die Browsereinstellungen
+        („Website-Daten löschen") entfernt werden. Es handelt sich um
+        eine für die Bereitstellung des Angebots erforderliche
+        Speicherung im Sinne des § 17 Abs. 2 TDDDG.
+      </p>
+
+      <h2>5. Deine Rechte</h2>
+      <p>
+        Du hast das Recht auf Auskunft (Art. 15 DSGVO), Berichtigung
+        (Art. 16), Löschung (Art. 17), Einschränkung der Verarbeitung
+        (Art. 18), Datenübertragbarkeit (Art. 20) sowie Widerspruch
+        gegen die Verarbeitung (Art. 21). Wende dich dazu einfach an
+        die oben genannte E-Mail-Adresse.
+      </p>
+      <p>
+        Außerdem hast du das Recht, dich bei einer Aufsichtsbehörde zu
+        beschweren (Art. 77 DSGVO). Zuständig ist das
+        <a href="https://www.datenschutzzentrum.de"
+          >Unabhängige Landeszentrum für Datenschutz Schleswig-Holstein
+          (ULD)</a
+        >.
+      </p>
+
+      <h2>6. Aktualität dieser Erklärung</h2>
+      <p>
+        Diese Datenschutzerklärung hat den Stand
+        <span class="placeholder">[MONAT JAHR]</span> und wird
+        angepasst, sobald sich die Verarbeitung von Daten ändert.
+      </p>
+
+      <a class="back" href="/">← Zurück zu FlensInfo</a>
+    </div>
+  </body>
+</html>

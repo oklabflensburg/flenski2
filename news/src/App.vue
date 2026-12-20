@@ -363,6 +363,19 @@ onMounted(async () => {
           >Flenski</a
         >. {{ t.researchedBySuffix }}
       </p>
+      <!-- Legal pages: static pages outside the SPA, kept out of
+           search engines and bots (robots.txt, X-Robots-Tag, noindex
+           meta — see news/public/impressum.html and datenschutz.html).
+           The German labels are used in every UI language: the legal
+           content is German-only ("Impressum" and "Datenschutz" are
+           the established German legal terms). -->
+      <p>
+        <a href="/impressum" rel="nofollow" class="feed-link">Impressum</a>
+        ·
+        <a href="/datenschutz" rel="nofollow" class="feed-link"
+          >Datenschutz</a
+        >
+      </p>
     </footer>
   </div>
 </template>

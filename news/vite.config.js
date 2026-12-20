@@ -54,6 +54,12 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        // Feed URLs must never fall back to the SPA shell: the default
+        // navigateFallback (index.html) would otherwise answer /rss/…
+        // with the cached app when a feed file is opened as a page
+        // (or is missing, a 404). Navigations to /rss/ go to the
+        // network; only the app's own paths use the shell fallback.
+        navigateFallbackDenylist: [/^\/rss\//],
         // Feed files: network first (fresh digests when online), cached for
         // offline reading (last fetched version) for at most a day.
         runtimeCaching: [

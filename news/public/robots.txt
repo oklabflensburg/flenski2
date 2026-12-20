@@ -1,0 +1,9 @@
+# flensnews.hendrikgoebel.de — FlensInfo
+# The legal pages (impressum, privacy policy) must stay reachable for
+# humans but are excluded from search engines and bots. They are
+# additionally guarded by an X-Robots-Tag header (news/nginx.conf) and
+# noindex meta tags in the pages themselves
+# (news/public/impressum.html, news/public/datenschutz.html).
+User-agent: *
+Disallow: /impressum
+Disallow: /datenschutz
