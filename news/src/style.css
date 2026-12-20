@@ -1,4 +1,4 @@
-/* FlensNews global styles. Component styling comes from PrimeVue
+/* FlensInfo global styles. Component styling comes from PrimeVue
    (Aura preset, see main.js); this file only covers layout and the
    digest typography that the feed HTML needs. Mobile first. */
 
@@ -58,7 +58,7 @@ body {
 }
 
 .brand .accent {
-  color: var(--p-primary-color, #ea580c);
+  color: var(--p-primary-color, #1d4ed8);
 }
 
 .subtitle {
@@ -92,7 +92,7 @@ body {
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: var(--p-primary-color, #ea580c);
+  background: var(--p-primary-color, #1d4ed8);
   transform: translateX(-50%);
 }
 
@@ -189,11 +189,11 @@ body {
 }
 
 .digest li::marker {
-  color: var(--p-primary-color, #ea580c);
+  color: var(--p-primary-color, #1d4ed8);
 }
 
 .digest a {
-  color: var(--p-primary-color, #ea580c);
+  color: var(--p-primary-color, #1d4ed8);
 }
 
 .digest strong {
@@ -225,6 +225,11 @@ body {
 
 .footer a {
   color: inherit;
+}
+
+/* RSS feed links in the footer: separated by a middot, e.g. Tag · Woche · Monat */
+.footer .feed-link + .feed-link::before {
+  content: ' · ';
 }
 
 /* --- wider screens -------------------------------------------------------- */

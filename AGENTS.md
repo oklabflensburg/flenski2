@@ -9,7 +9,7 @@ MCP server.
 
 Everything is user-facing German where visible to citizens (web UI,
 chat, news) — with de/da/en/fr/ar/uk as supported answer/publish languages
-for the chat, the RSS digests and FlensNews (chosen via UI switchers);
+for the chat, the RSS digests and FlensInfo (chosen via UI switchers);
 code, identifiers and comments are English. Match that.
 
 ## Architecture
@@ -28,7 +28,7 @@ scrape.py ──▶ data/documents.json ──▶ scripts/ingest.py ──▶ Qd
                  │         │ data/rss/feed_<period>[_<lang>].xml
                  └── make rss (thin API client, writes the feeds)
                                 │
-             news/ (nginx: FlensNews PWA, fetches /rss/ same-origin)
+             news/ (nginx: FlensInfo PWA, fetches /rss/ same-origin)
 ```
 
 - `scrape.py` – scrapes meetings + PDF links (SD.NET RIM) into `data/documents.json`.
@@ -48,7 +48,7 @@ scrape.py ──▶ data/documents.json ──▶ scripts/ingest.py ──▶ Qd
   `scripts/generate_rss.py`). Every generated digest is archived per
   language (`data/rss/archive/<period>[/lang]/<period>-<start>.xml`
   plus `index.json`, newest first, entries carry a `files` language
-  map and a legacy German `file` key), which FlensNews uses for its
+  map and a legacy German `file` key), which FlensInfo uses for its
   time navigation.
 - `api/` – FastAPI: `POST /search` (hybrid/lexical/semantic modes, filters,
   recency boost), `POST /digest` (the RSS digest pipeline: research with
@@ -59,7 +59,7 @@ scrape.py ──▶ data/documents.json ──▶ scripts/ingest.py ──▶ Qd
   `api/stats/tracking.py`, SQLite at `data/stats.db` (pruned after 90 days; chat
   questions are never stored).
 - `web/` – static German search UI served by nginx, proxies the API.
-- `news/` – FlensNews: mobile-first news PWA (Vue 3 + PrimeVue,
+- `news/` – FlensInfo: mobile-first news PWA (Vue 3 + PrimeVue,
   Vite build runs inside the Docker image build). Displays the RSS
   digests with source-document links, plus a time navigation over the
   digest archive; a language switcher (de/da/en/fr/ar/uk; Arabic switches the UI to
@@ -96,7 +96,7 @@ every other setting is versioned in `docker-compose.yml` /
 Common commands (all via `make`):
 
 ```bash
-make up           # build + start Qdrant, API, web, chat, FlensNews
+make up           # build + start Qdrant, API, web, chat, FlensInfo
 make scrape       # scrape into data/documents.json (ARGS="--start 2026-01-01 --end 2026-01-31")
 make collection    # (re)create Qdrant collection — DELETES existing data
 make ingest       # index documents (ARGS="--dry-run" / "--rebuild")

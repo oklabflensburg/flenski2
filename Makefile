@@ -47,7 +47,7 @@ else
 	@echo "Statistics dashboard is running: $(API_URL)/ (JSON: $(API_URL)/stats)"
 	@echo "Search frontend is running: $(WEB_URL)"
 	@echo "Flenski chat is running: $(CHAT_URL)"
-	@echo "FlensNews PWA is running: $(NEWS_URL)"
+	@echo "FlensInfo PWA is running: $(NEWS_URL)"
 endif
 
 down: ## Stop all containers (data is kept)
@@ -68,7 +68,7 @@ logs-qdrant: ## Follow Qdrant log output (Ctrl+C to exit)
 logs-api: ## Follow API log output (Ctrl+C to exit)
 	$(COMPOSE) logs -f api
 
-logs-news: ## Follow FlensNews container log output (Ctrl+C to exit)
+logs-news: ## Follow FlensInfo container log output (Ctrl+C to exit)
 	$(COMPOSE) logs -f news
 
 scrape: ## Run the scraper in Docker, writes data/documents.json (ARGS="--start 2026-01-01 --end 2026-01-31")

@@ -71,10 +71,10 @@ services:
 
   news:
     build: ./news
-    container_name: flensnews-web
+    container_name: flensinfo-web
     logging: *default-logging
     ports:
-      - "${NEWS_PORT:-8083}:80"            # FlensNews PWA (mobile-first)
+      - "${NEWS_PORT:-8083}:80"            # FlensInfo PWA (mobile-first)
     volumes:
       - ./data/rss:/var/www/rss:ro          # RSS digests, fetched same-origin
     restart: unless-stopped

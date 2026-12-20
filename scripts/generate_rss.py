@@ -58,7 +58,7 @@ the exit code is non-zero.
 
 Every generated digest is ALSO stored in an archive (archive/<period>/
 [<language>/]<period>-<period_start>.xml plus a shared
-archive/index.json, newest first) so the FlensNews PWA can offer older
+archive/index.json, newest first) so the FlensInfo PWA can offer older
 periods in its "go back in time" selection; the feed files themselves
 keep carrying only the latest digest, as RSS readers expect.
 """
@@ -91,7 +91,7 @@ FEED_BASE_URL = os.environ.get(
 DEFAULT_OUTPUT_DIR = os.environ.get("RSS_OUTPUT_DIR", "/out")
 
 # Directory (relative to the output dir) holding one stored copy of
-# every generated digest so FlensNews can offer older periods:
+# every generated digest so FlensInfo can offer older periods:
 #   archive/<period>/<period>-<period_start>.xml           German (legacy)
 #   archive/<period>/<lang>/<period>-<period_start>.xml    translations
 #   archive/index.json                                      index (newest first)
@@ -147,7 +147,7 @@ LANGUAGES: dict[str, dict] = {
 }
 
 # Display name of each period per language (feed/entry titles, the
-# FlensNews headings use their own copy of these labels)
+# FlensInfo headings use their own copy of these labels)
 PERIOD_LABELS: dict[str, dict[str, str]] = {
     "daily": {"de": "Tagesrückblick",
               "da": "Dagens tilbageblik",
@@ -345,7 +345,7 @@ def _li_detail(title_html: str, detail: str) -> str:
 
 def _link(text: str, url: str | None) -> str:
     """Escaped text, as a link to the source document if one is known.
-    Links open in a new tab (the feed is read in FlensNews; losing the
+    Links open in a new tab (the feed is read in FlensInfo; losing the
     reading position to a navigation is annoying)."""
     text = escape(text)
     if not url:
@@ -497,7 +497,7 @@ def render_feed(digest: dict, base_url: str,
 
 
 # ---------------------------------------------------------------------------
-# Output files and archive (index.json is FlensNews' time navigation)
+# Output files and archive (index.json is FlensInfo' time navigation)
 # ---------------------------------------------------------------------------
 
 def archive_digest(output_dir: str, period: str, digest: dict, xml: str,
@@ -508,13 +508,13 @@ def archive_digest(output_dir: str, period: str, digest: dict, xml: str,
     readers see one updatable entry per period, as before. The
     archive instead keeps every generated digest forever (regenerating
     the same period overwrites its entry, keyed by period_start),
-    which is what lets the FlensNews PWA offer a "go back in time"
+    which is what lets the FlensInfo PWA offer a "go back in time"
     selection. `language` selects the copy's subdirectory: German
     stays at the legacy path (archive/<period>/…, for compatibility
     with the index entries already on the server), translations go to
     archive/<period>/<language>/… The index entry carries a `files`
     map (language -> path) next to the legacy German `file` key, so
-    FlensNews can pick its language with a German fallback. Both the
+    FlensInfo can pick its language with a German fallback. Both the
     stored XML and the index are written atomically (temp file +
     rename)."""
     archive_root = os.path.join(os.path.abspath(output_dir), ARCHIVE_DIR)
@@ -609,7 +609,7 @@ def generate_one(period: str, output_dir: str, languages: list[str]) -> int:
             fh.write(xml)
         os.replace(tmp, output)   # atomic: readers never see a partial file
 
-        # Keep a copy in the archive (basis for the FlensNews history view)
+        # Keep a copy in the archive (basis for the FlensInfo history view)
         archived = archive_digest(output_dir, period, digests[language],
                                   xml, language)
         print(f"[{period}/{language}] written to {output}, "

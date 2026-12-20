@@ -18,6 +18,7 @@ import {
   fetchArchiveIndex,
   fetchArchivedFeed,
   fetchFeed,
+  feedUrl,
   formatDate,
   formatRange,
   isoWeek,
@@ -184,7 +185,7 @@ onMounted(async () => {
   <div class="page">
     <header class="header">
       <div class="brand">
-        <h1>Flens<span class="accent">News</span></h1>
+        <h1>Flens<span class="accent">Info</span></h1>
         <p class="subtitle">{{ t.subtitle }}</p>
       </div>
       <div class="header-actions">
@@ -332,6 +333,18 @@ onMounted(async () => {
     </main>
 
     <footer class="footer">
+      <p>
+        {{ t.feedsLabel }}
+        <a
+          v-for="p in periodOpts"
+          :key="p.value"
+          :href="feedUrl(p.value, language)"
+          target="_blank"
+          rel="noopener"
+          class="feed-link"
+          >{{ p.label }}</a
+        >
+      </p>
       <p>
         {{ t.source }}
         <a

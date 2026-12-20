@@ -78,7 +78,7 @@ flowchart LR
     subgraph users["User-facing apps"]
         WEBUI["web container<br/>German search UI<br/>(static, nginx)"]
         CHATUI["chat container<br/>Flenski chat backend + UI"]
-        NEWS["news container<br/>FlensNews PWA<br/>(Vue 3)"]
+        NEWS["news container<br/>FlensInfo PWA<br/>(Vue 3)"]
     end
 
     subgraph backend["Backend services"]
@@ -121,7 +121,7 @@ flowchart LR
   Mistral.
 - **Two token-consuming paths**: chat (function calling with the MCP `search`
   tool) and the digest pipeline (`POST /digest` does research over
-  `/search` plus translations). FlensNews itself never calls an LLM — it only
+  `/search` plus translations). FlensInfo itself never calls an LLM — it only
   reads pre-generated, pre-translated XML from `data/rss/`.
 - **Mistral embed is used at ingest time**, the chat model at runtime (chat
   answers and digest research/translation).

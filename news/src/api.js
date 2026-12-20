@@ -15,7 +15,7 @@
 // names (feed_<period>.xml — existing URLs stay valid); the other
 // languages carry a suffix (feed_<period>_<language>.xml). The
 // language switch affects the fetched feeds AND the UI chrome (see
-// STRINGS below) — FlensNews is fully localized per selection.
+// STRINGS below) — FlensInfo is fully localized per selection.
 // Arabic switches the document to RTL (see App.vue).
 export const LANGUAGES = [
   { value: 'de', label: 'Deutsch' },
@@ -63,6 +63,7 @@ export const STRINGS = {
     asOf: 'Stand:',
     source: 'Quelle:',
     sourceName: 'Ratsinformationssystem der Stadt Flensburg',
+    feedsLabel: 'RSS-Feeds:',
     researchedByPrefix: 'Rückblicke automatisch recherchiert von',
     researchedBySuffix: 'Alle Angaben ohne Gewähr.',
   },
@@ -100,6 +101,7 @@ export const STRINGS = {
     asOf: 'Pr.:',
     source: 'Kilde:',
     sourceName: 'Flensburgs rådsinformationssystem',
+    feedsLabel: 'RSS-feeds:',
     researchedByPrefix: 'Tilbageblik researches automatisk af',
     researchedBySuffix: 'Alle oplysninger uden garanti.',
   },
@@ -137,6 +139,7 @@ export const STRINGS = {
     asOf: 'As of:',
     source: 'Source:',
     sourceName: 'Council information system of the City of Flensburg',
+    feedsLabel: 'RSS feeds:',
     researchedByPrefix: 'Digests automatically researched by',
     researchedBySuffix: 'All information without guarantee.',
   },
@@ -174,6 +177,7 @@ export const STRINGS = {
     asOf: 'État au :',
     source: 'Source :',
     sourceName: 'Système d’information du conseil de la ville de Flensburg',
+    feedsLabel: 'Flux RSS :',
     researchedByPrefix: 'Résumés recherchés automatiquement par',
     researchedBySuffix: 'Toutes les informations sans garantie.',
   },
@@ -211,6 +215,7 @@ export const STRINGS = {
     asOf: 'بتاريخ:',
     source: 'المصدر:',
     sourceName: 'نظام معلومات مجلس مدينة فلنسبورغ',
+    feedsLabel: 'تلقيمات RSS:',
     researchedByPrefix: 'يبحث عن الاستعراضات تلقائيًا',
     researchedBySuffix: 'جميع المعلومات دون ضمان.',
   },
@@ -248,6 +253,7 @@ export const STRINGS = {
     asOf: 'Станом на:',
     source: 'Джерело:',
     sourceName: 'Система інформації ради міста Фленсбург',
+    feedsLabel: 'RSS-стрічки:',
     researchedByPrefix: 'Огляди автоматично досліджує',
     researchedBySuffix: 'Уся інформація без гарантій.',
   },

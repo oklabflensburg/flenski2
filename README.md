@@ -28,7 +28,7 @@ Scrape (SD.NET RIM) ──▶ data/documents.json ──▶ Ingest (chunk, embed
 | API       | http://localhost:8000 (docs: `/docs`)  | Search API (`POST /search`), digest pipeline (`POST /digest`), health check, statistics dashboard (`/`, JSON: `GET /stats`) |
 | Web       | http://localhost:8081                  | Search UI with filters, modes, recency boost      |
 | Flenski   | http://localhost:8082                  | AI chat assistant for citizens (answers in de/da/en/fr/ar/uk) |
-| FlensNews | http://localhost:8083                  | News PWA (de/da/en/fr/ar/uk) reading the RSS digests    |
+| FlensInfo | http://localhost:8083                  | News PWA (de/da/en/fr/ar/uk) reading the RSS digests    |
 | Scraper   | – (run on demand)                      | Scrapes meetings and PDFs into `data/`            |
 | MCP       | – (spawned per client connection)      | MCP tools `search` and `health`                   |
 
@@ -58,7 +58,7 @@ Then:
 
 - Search UI: http://localhost:8081
 - Chat with Flenski: http://localhost:8082
-- FlensNews PWA: http://localhost:8083
+- FlensInfo PWA: http://localhost:8083
 - Statistics dashboard: http://localhost:8000/ (JSON: `GET /stats`)
 - API docs: http://localhost:8000/docs
 - Qdrant dashboard: http://localhost:6333/dashboard
@@ -280,7 +280,7 @@ at `data/rss/archive/<period>/<language>/<period>-<period_start>.xml`
 updated atomically; each entry carries a `files` map of language →
 path, plus the legacy German `file` key). The feed files themselves
 keep carrying only the latest digest, as RSS readers expect — the
-archive is what lets FlensNews offer a "go back in time" selection; it
+archive is what lets FlensInfo offer a "go back in time" selection; it
 fills up with the cron runs.
 The digests link to the source documents in the
 Ratsinformationssystem wherever the research found URLs — meeting
@@ -290,9 +290,9 @@ Tagesordnung" are filtered out), Anträge and Beschlüsse — and when
 nothing happened in a period, the model is instructed to keep the
 summary to one or two sentences.
 
-### FlensNews (news PWA)
+### FlensInfo (news PWA)
 
-**FlensNews** is the news website for citizens: a mobile-first
+**FlensInfo** is the news website for citizens: a mobile-first
 **PWA** (Vue 3 + PrimeVue) that displays the RSS digests in a readable
 card view. A language switcher in the header (Deutsch, Dansk, English, Français, العربية, Українська)
 switches the whole site — UI, calendar, date formats and the
@@ -346,7 +346,7 @@ and are not ingested).
 │   └── runlog.py              # mirrors script output into log/<script>_<timestamp>.log
 ├── api/                       # FastAPI: /health, /search
 ├── web/                       # German search UI (static)
-├── news/                      # FlensNews: news PWA, de/da/en/fr/ar/uk (Vue 3 + PrimeVue, Vite build in Docker)
+├── news/                      # FlensInfo: news PWA, de/da/en/fr/ar/uk (Vue 3 + PrimeVue, Vite build in Docker)
 ├── chat/                      # Flenski: FastAPI backend + static UI
 ├── mcp/                       # MCP server (search, health)
 ├── data/
@@ -367,7 +367,7 @@ There is exactly **one env file, `.env`** (dev and prod): it holds only
 versioned in git: defaults live in `docker-compose.yml`, and the production
 differences — all host ports bound to `127.0.0.1` only (nothing public) and
 moved out of common ranges (Qdrant 16333/16334, API 18000, web 18081, Flenski
-18082, MCP 18083, FlensNews 18084) plus `API_ROOT_PATH=/api` — live in the override file
+18082, MCP 18083, FlensInfo 18084) plus `API_ROOT_PATH=/api` — live in the override file
 `docker-compose.prod.yml`, applied with `make PROD=1 <target>`. Port/settings
 changes just need a commit and push — the next deploy applies them, and the
 server config can never drift from the repo.
@@ -421,7 +421,7 @@ file).
 
 The public news subdomain `flensnews.hendrikgoebel.de` (no basic auth)
 works the same way: `deploy/nginx-flensnews.conf` proxies everything to
-the FlensNews container (`127.0.0.1:18084`), which serves the built PWA
+the FlensInfo container (`127.0.0.1:18084`), which serves the built PWA
 and the RSS digests at `/rss/`. Same install pattern: certificate first
 (`sudo certbot certonly --nginx -d flensnews.hendrikgoebel.de`), then
 symlink the site file into `sites-enabled` (see the file header).
@@ -466,7 +466,7 @@ auth** — non-browser clients (curl, MCP clients) must send an
 | `/` | Flenski chat UI (static frontend) | GET |
 | `/chat` | Flenski chat backend (UI calls this) | POST |
 | `https://rssflenski.hendrikgoebel.de/daily.xml`, `/weekly.xml`, `/monthly.xml` | RSS digests (static files, own subdomain, **no basic auth**; the root and `/feed.xml` serve the weekly digest) | GET |
-| `https://flensnews.hendrikgoebel.de` | FlensNews PWA (own subdomain, **no basic auth**; fetches the digests same-origin at `/rss/…`) | GET |
+| `https://flensnews.hendrikgoebel.de` | FlensInfo PWA (own subdomain, **no basic auth**; fetches the digests same-origin at `/rss/…`) | GET |
 | `/search` | Search web UI (`/search` redirects to `/search/`; `POST /search` is the UI's same-origin API call) | GET/POST |
 | `/stats` | Statistics dashboard (`/stats` redirects to `/stats/`) | GET |
 | `/api/health` | Search API health check | GET |
@@ -490,7 +490,7 @@ via SSH port forwarding, e.g. `ssh -L 16333:127.0.0.1:16333 ...`):
 | `http://127.0.0.1:18081` | Search web UI |
 | `http://127.0.0.1:18082` | Flenski chat UI + backend direct |
 | `http://127.0.0.1:18083/mcp` | MCP server direct |
-| `http://127.0.0.1:18084` | FlensNews PWA direct |
+| `http://127.0.0.1:18084` | FlensInfo PWA direct |
 | `http://127.0.0.1:16333` | Qdrant REST API and dashboard (`/dashboard`) |
 | `127.0.0.1:16334` | Qdrant gRPC |
 
