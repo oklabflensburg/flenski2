@@ -371,7 +371,6 @@ onMounted(async () => {
            the established German legal terms). -->
       <p>
         <a href="/impressum" rel="nofollow" class="feed-link">Impressum</a>
-        ·
         <a href="/datenschutz" rel="nofollow" class="feed-link"
           >Datenschutz</a
         >
