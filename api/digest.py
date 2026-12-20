@@ -55,6 +55,8 @@ LANGUAGES: dict[str, str] = {
     "da": "Dänisch (dansk)",
     "en": "Englisch (English)",
     "fr": "Französisch (français)",
+    "ar": "Arabisch (العربية)",
+    "uk": "Ukrainisch (українська)",
 }
 
 WEEKDAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag",
@@ -475,7 +477,8 @@ def translation_system_prompt(language: str) -> str:
     translation rules."""
     name = LANGUAGES.get(language, LANGUAGES["de"])
     english = {"de": "German", "da": "Danish", "en": "English",
-               "fr": "French"}.get(language, "German")
+               "fr": "French", "ar": "Arabic",
+               "uk": "Ukrainian"}.get(language, "German")
     return (
         "Du bist Flenski, ein Übersetzer für RSS-Digests der Flensburger "
         "Stadtpolitik.\n"

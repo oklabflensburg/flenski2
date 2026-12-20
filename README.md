@@ -27,8 +27,8 @@ Scrape (SD.NET RIM) ──▶ data/documents.json ──▶ Ingest (chunk, embed
 | Qdrant    | http://localhost:6333 (REST, dashboard) | Vector database, hybrid collection `documents`    |
 | API       | http://localhost:8000 (docs: `/docs`)  | Search API (`POST /search`), digest pipeline (`POST /digest`), health check, statistics dashboard (`/`, JSON: `GET /stats`) |
 | Web       | http://localhost:8081                  | Search UI with filters, modes, recency boost      |
-| Flenski   | http://localhost:8082                  | AI chat assistant for citizens (answers in de/da/en/fr) |
-| FlensNews | http://localhost:8083                  | News PWA (de/da/en/fr) reading the RSS digests    |
+| Flenski   | http://localhost:8082                  | AI chat assistant for citizens (answers in de/da/en/fr/ar/uk) |
+| FlensNews | http://localhost:8083                  | News PWA (de/da/en/fr/ar/uk) reading the RSS digests    |
 | Scraper   | – (run on demand)                      | Scrapes meetings and PDFs into `data/`            |
 | MCP       | – (spawned per client connection)      | MCP tools `search` and `health`                   |
 
@@ -195,7 +195,7 @@ Other clients:
 ## Flenski (chat assistant)
 
 Flenski answers citizen questions in German by default; the UI offers an
-answer-language chooser (Deutsch, Dansk, English, Français) — the chat
+answer-language chooser (Deutsch, Dansk, English, Français, العربية, Українська) — the chat
 model then translates its answer into the selected language, while the
 underlying searches stay German because the documents are German. The
 backend is an MCP *client*: it spawns the MCP search server per request
@@ -241,13 +241,15 @@ and its own cron schedule, after the nightly refresh at 03:00:
 | Monatsrückblick | `data/rss/feed_monthly.xml` | previous calendar month (1st–last) | 1st of month, 04:50 |
 
 **Publish languages**: every digest is published in German, Dansk,
-English and Français (the same languages as the chat). The German
+English, Français, العربية and Українська (the same languages
+as the chat). The German
 digest is the researched original; the others are model translations
 of it (one structured-output call each on the API side, identity
 fields like dates, source URLs and committee names restored from the
 original), so all languages report the same facts. German keeps the
 bare file names above; the translations carry a language suffix:
-`feed_daily_da.xml`, `feed_weekly_en.xml`, `feed_monthly_fr.xml` …
+`feed_daily_da.xml`, `feed_weekly_en.xml`, `feed_monthly_fr.xml`,
+`feed_daily_ar.xml`, `feed_monthly_uk.xml` …
 The language is a parameter too (`--language all`, the default and
 what the cron jobs run, or a single `de`/`da`/`en`/`fr`). Archive
 entries that predate their language variants (or were generated with
@@ -292,8 +294,8 @@ summary to one or two sentences.
 
 **FlensNews** is the news website for citizens: a mobile-first
 **PWA** (Vue 3 + PrimeVue) that displays the RSS digests in a readable
-card view. A language switcher in the header (Deutsch, Dansk, English,
-Français) switches the whole site — UI, calendar, date formats and the
+card view. A language switcher in the header (Deutsch, Dansk, English, Français, العربية, Українська)
+switches the whole site — UI, calendar, date formats and the
 fetched digest files — to the chosen language. Every digest is stored
 in all publish languages (see `--backfill` above), so the site never
 translates anything itself: no view consumes LLM tokens, and a German
@@ -344,7 +346,7 @@ and are not ingested).
 │   └── runlog.py              # mirrors script output into log/<script>_<timestamp>.log
 ├── api/                       # FastAPI: /health, /search
 ├── web/                       # German search UI (static)
-├── news/                      # FlensNews: news PWA, de/da/en/fr (Vue 3 + PrimeVue, Vite build in Docker)
+├── news/                      # FlensNews: news PWA, de/da/en/fr/ar/uk (Vue 3 + PrimeVue, Vite build in Docker)
 ├── chat/                      # Flenski: FastAPI backend + static UI
 ├── mcp/                       # MCP server (search, health)
 ├── data/

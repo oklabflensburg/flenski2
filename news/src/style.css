@@ -238,3 +238,19 @@ body {
     font-size: 2rem;
   }
 }
+
+/* --- right-to-left (Arabic) ---------------------------------------------- */
+
+/* The digest lists indent from the reading side; with dir="rtl"
+   (set by App.vue when Arabic is selected) the physical padding-left
+   must flip. */
+[dir='rtl'] .digest ul,
+[dir='rtl'] .digest ol {
+  padding-left: 0;
+  padding-right: 1.3em;
+}
+
+[dir='rtl'] .digest li ul {
+  padding-left: 0;
+  padding-right: 1.2em;
+}

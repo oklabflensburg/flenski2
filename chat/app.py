@@ -190,7 +190,7 @@ async def chat(request: ChatRequest) -> StreamingResponse:
     """One conversation turn as an NDJSON event stream: `search` events while
     the model researches, `delta` events per answer token, a final `done`
     event with sources and searches, `error` on failure.
-    The answer is translated into request.language (de/da/en/fr, default
+    The answer is translated into request.language (see rag.ANSWER_LANGUAGES, default
     de) via the system prompt; searches stay German because the
     documents are German.
     Every turn (success or error) is reported to the statistics endpoint

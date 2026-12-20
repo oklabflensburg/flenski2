@@ -8,7 +8,7 @@ an AI chat assistant (Flenski, MCP client + Mistral function calling) and an
 MCP server.
 
 Everything is user-facing German where visible to citizens (web UI,
-chat, news) — with de/da/en/fr as supported answer/publish languages
+chat, news) — with de/da/en/fr/ar/uk as supported answer/publish languages
 for the chat, the RSS digests and FlensNews (chosen via UI switchers);
 code, identifiers and comments are English. Match that.
 
@@ -37,7 +37,7 @@ scrape.py ──▶ data/documents.json ──▶ scripts/ingest.py ──▶ Qd
   `data/ingest_state.json`), `build_index_stats.py`, `generate_rss.py`
   (thin client of the API's `POST /digest`: requests the digests and
   renders/writes the feed files, never talks to Mistral itself. Params:
-  `--period` — daily, weekly, monthly — `--language` — de/da/en/fr,
+  `--period` — daily, weekly, monthly — `--language` — de/da/en/fr/ar/uk,
   default all; German `feed_<period>.xml`, translations
   `feed_<period>_<lang>.xml` — and `--backfill`, which re-archives
   entries missing publish languages. Output into `data/rss/`, served
@@ -62,7 +62,8 @@ scrape.py ──▶ data/documents.json ──▶ scripts/ingest.py ──▶ Qd
 - `news/` – FlensNews: mobile-first news PWA (Vue 3 + PrimeVue,
   Vite build runs inside the Docker image build). Displays the RSS
   digests with source-document links, plus a time navigation over the
-  digest archive; a language switcher (de/da/en/fr) localizes the UI
+  digest archive; a language switcher (de/da/en/fr/ar/uk; Arabic switches the UI to
+  right-to-left) localizes the UI
   and switches the fetched digest files — every digest is stored in
   all publish languages (see `--backfill`), so the site never
   translates anything itself and no view consumes LLM tokens; a
@@ -74,7 +75,7 @@ scrape.py ──▶ data/documents.json ──▶ scripts/ingest.py ──▶ Qd
   `deploy/nginx-flensnews.conf`).
 - `chat/` – Flenski backend: spawns the MCP server per request, exposes
   `search` to the Mistral chat model (agentic RAG, ≤4 tool rounds);
-  answers in the UI-selected language (de/da/en/fr) via the system
+  answers in the UI-selected language (de/da/en/fr/ar/uk) via the system
   prompt plus per-round language reminders — searches stay German.
   `chat/rag.py` holds the prompt/tool/MCP machinery; the RSS digest
   pipeline no longer lives here (see `api/` and

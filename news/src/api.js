@@ -3,7 +3,7 @@
 // scripts/generate_rss.py). Each feed carries exactly one item per
 // period; the parser handles any number of items so a richer feed
 // works without changes here. The digests are published in four
-// languages (de/da/en/fr — see LANGUAGES); German keeps the bare
+// languages (see LANGUAGES); German keeps the bare
 // file names, the others carry a language suffix.
 //
 // Beyond the current feeds, `make rss` also stores every generated
@@ -16,11 +16,14 @@
 // languages carry a suffix (feed_<period>_<language>.xml). The
 // language switch affects the fetched feeds AND the UI chrome (see
 // STRINGS below) — FlensNews is fully localized per selection.
+// Arabic switches the document to RTL (see App.vue).
 export const LANGUAGES = [
   { value: 'de', label: 'Deutsch' },
   { value: 'da', label: 'Dansk' },
   { value: 'en', label: 'English' },
   { value: 'fr', label: 'Français' },
+  { value: 'ar', label: 'العربية' },
+  { value: 'uk', label: 'Українська' },
 ]
 
 // UI chrome per language. The digest content itself comes from the
@@ -174,10 +177,91 @@ export const STRINGS = {
     researchedByPrefix: 'Résumés recherchés automatiquement par',
     researchedBySuffix: 'Toutes les informations sans garantie.',
   },
+  ar: {
+    subtitle: 'أخبار مجلس مدينة فلنسبورغ – يلخّصها فلنسكي',
+    refresh: 'تحديث',
+    languageLabel: 'اللغة',
+    periodSelect: 'اختر الفترة',
+    period: { daily: 'يوم', weekly: 'أسبوع', monthly: 'شهر' },
+    heading: { daily: 'استعراض يومي', weekly: 'استعراض أسبوعي', monthly: 'استعراض شهري' },
+    hint: {
+      daily: 'ما نُشر في يوم واحد في نظام معلومات المجلس',
+      weekly: 'أسبوع تقويمي واحد بإيجاز',
+      monthly: 'شهر واحد بنظرة واحدة',
+    },
+    pickHint: {
+      daily: 'اختر اليوم الذي تريد الاطلاع على استعراضه.',
+      weekly: 'اختر الأسبوع التقويمي الذي تريد الاطلاع على استعراضه.',
+      monthly: 'اختر الشهر الذي تريد الاطلاع على استعراضه.',
+    },
+    weekPlaceholder: 'اختر الأسبوع التقويمي',
+    datePlaceholder: 'اختر التاريخ',
+    weekPrefix: 'أسبوع',
+    disclaimer:
+      'أُعدّت هذه الملخصات بواسطة ذكاء اصطناعي استنادًا إلى وثائق نظام معلومات المجلس، وقد تحتوي على أخطاء.',
+    error:
+      'تعذّر تحميل الاستعراض. ربما لا يوجد اتصال حاليًا – يرجى المحاولة مرة أخرى.',
+    errorToast: 'فشل التحميل',
+    retry: 'أعد المحاولة',
+    empty: {
+      daily: 'لا يوجد استعراض لهذا اليوم بعد. الأيام التي بها استعراض معلّمة بنقطة في التقويم.',
+      weekly: 'لا يوجد استعراض لهذا الأسبوع بعد.',
+      monthly: 'لا يوجد استعراض لهذا الشهر بعد.',
+    },
+    asOf: 'بتاريخ:',
+    source: 'المصدر:',
+    sourceName: 'نظام معلومات مجلس مدينة فلنسبورغ',
+    researchedByPrefix: 'يبحث عن الاستعراضات تلقائيًا',
+    researchedBySuffix: 'جميع المعلومات دون ضمان.',
+  },
+  uk: {
+    subtitle: 'Новини ради Фленсбурга – у стислому викладі від Фленскі',
+    refresh: 'Оновити',
+    languageLabel: 'Мова',
+    periodSelect: 'Виберіть період',
+    period: { daily: 'День', weekly: 'Тиждень', monthly: 'Місяць' },
+    heading: { daily: 'Щоденний огляд', weekly: 'Тижневий огляд', monthly: 'Місячний огляд' },
+    hint: {
+      daily: 'Те, що опубліковано за один день у системі інформації ради',
+      weekly: 'Один календарний тиждень стисло',
+      monthly: 'Один місяць одним поглядом',
+    },
+    pickHint: {
+      daily: 'Виберіть день, огляд якого хочете побачити.',
+      weekly: 'Виберіть календарний тиждень, огляд якого хочете побачити.',
+      monthly: 'Виберіть місяць, огляд якого хочете побачити.',
+    },
+    weekPlaceholder: 'Виберіть календарний тиждень',
+    datePlaceholder: 'Виберіть дату',
+    weekPrefix: 'Тиждень',
+    disclaimer:
+      'Ці огляди створено штучним інтелектом на основі документів системи інформації ради; вони можуть містити помилки.',
+    error:
+      'Не вдалося завантажити огляд. Можливо, зараз немає з’єднання – спробуйте ще раз.',
+    errorToast: 'Помилка завантаження',
+    retry: 'Спробувати ще раз',
+    empty: {
+      daily: 'Для цього дня огляду ще немає. Дні з оглядом позначені крапкою в календарі.',
+      weekly: 'Для цього тижня огляду ще немає.',
+      monthly: 'Для цього місяця огляду ще немає.',
+    },
+    asOf: 'Станом на:',
+    source: 'Джерело:',
+    sourceName: 'Система інформації ради міста Фленсбург',
+    researchedByPrefix: 'Огляди автоматично досліджує',
+    researchedBySuffix: 'Уся інформація без гарантій.',
+  },
 }
 
 // BCP-47 tags for Intl date formatting per language
-export const DATE_TAGS = { de: 'de-DE', da: 'da-DK', en: 'en-GB', fr: 'fr-FR' }
+export const DATE_TAGS = {
+  de: 'de-DE',
+  da: 'da-DK',
+  en: 'en-GB',
+  fr: 'fr-FR',
+  ar: 'ar',
+  uk: 'uk-UA',
+}
 
 export const PERIODS = [
   {
@@ -284,7 +368,7 @@ export async function fetchArchiveIndex() {
 
 // The stored feed of an archive entry in the chosen language, falling
 // back to the German copy when the entry predates the language
-// feature (every digest is generated in all four languages by
+// feature (every digest is generated in all publish languages by
 // `make rss`; the news site never translates anything itself — no
 // LLM requests happen at view time).
 export function fetchArchivedFeed(entry, language = 'de') {
@@ -369,6 +453,32 @@ export const DATE_LOCALES = {
     monthNamesShort: ['janv', 'févr', 'mars', 'avr', 'mai', 'juin', 'juil', 'août', 'sept', 'oct', 'nov', 'déc'],
     today: "Aujourd'hui",
     clear: 'Effacer',
+  },
+  ar: {
+    firstDayOfWeek: 1,
+    dayNames: ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'],
+    dayNamesShort: ['أحد', 'إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'],
+    dayNamesMin: ['ح', 'ن', 'ث', 'ر', 'خ', 'ج', 'س'],
+    monthNames: [
+      'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو',
+      'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر',
+    ],
+    monthNamesShort: ['ينا', 'فبر', 'مار', 'أبر', 'ماي', 'يون', 'يول', 'أغس', 'سبت', 'أكت', 'نوف', 'ديس'],
+    today: 'اليوم',
+    clear: 'مسح',
+  },
+  uk: {
+    firstDayOfWeek: 1,
+    dayNames: ['неділя', 'понеділок', 'вівторок', 'середа', 'четвер', 'п’ятниця', 'субота'],
+    dayNamesShort: ['нд', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'],
+    dayNamesMin: ['нд', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'],
+    monthNames: [
+      'січень', 'лютий', 'березень', 'квітень', 'травень', 'червень', 'липень',
+      'серпень', 'вересень', 'жовтень', 'листопад', 'грудень',
+    ],
+    monthNamesShort: ['січ', 'лют', 'бер', 'кві', 'тра', 'чер', 'лип', 'сер', 'вер', 'жов', 'лис', 'гру'],
+    today: 'Сьогодні',
+    clear: 'Очистити',
   },
 }
 

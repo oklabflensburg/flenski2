@@ -69,15 +69,15 @@ class DigestRequest(BaseModel):
     end: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$",
                             description="Explicit window end (YYYY-MM-DD)")
     languages: list[str] = Field(
-        default=["de", "da", "en", "fr"],
+        default=["de", "da", "en", "fr", "ar", "uk"],
         description="Publish languages: the German research digest plus "
                     "its translations. 'de' alone skips the translations.")
 
     @field_validator("languages")
     @classmethod
     def _languages_known(cls, value: list[str]) -> list[str]:
-        unknown = [lang for lang in value
-                   if lang not in ("de", "da", "en", "fr")]
+        known = ("de", "da", "en", "fr", "ar", "uk")
+        unknown = [lang for lang in value if lang not in known]
         if unknown:
             raise ValueError(f"unknown languages: {unknown}")
         if "de" not in value:

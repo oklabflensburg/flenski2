@@ -243,6 +243,8 @@ async function ask(question) {
       typing.remove();
       msgEl = document.createElement("div");
       msgEl.className = "msg assistant";
+      // Arabisch ist Rechtsläufig — die Antwort rechts ausrichten
+      if (currentLanguage() === "ar") msgEl.dir = "rtl";
       messagesEl.appendChild(msgEl);
     }
     return msgEl;

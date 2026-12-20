@@ -42,6 +42,8 @@ ANSWER_LANGUAGES: dict[str, str] = {
     "da": "Dänisch (dansk)",
     "en": "Englisch (English)",
     "fr": "Französisch (français)",
+    "ar": "Arabisch (العربية)",
+    "uk": "Ukrainisch (українська)",
 }
 
 
@@ -120,7 +122,8 @@ SYSTEM_PROMPT = (
 
 # English names of the answer languages, for the bilingual reminder below.
 _ENGLISH_NAMES: dict[str, str] = {"de": "German", "da": "Danish",
-                                 "en": "English", "fr": "French"}
+                                 "en": "English", "fr": "French",
+                                 "ar": "Arabic", "uk": "Ukrainian"}
 
 
 def language_reminder(language: str) -> str | None:

@@ -105,7 +105,8 @@ BERLIN = ZoneInfo("Europe/Berlin")
 # Publish languages (must match api/digest.py LANGUAGES). The rendering
 # metadata lives here because this script renders the feeds:
 # `name` is the label shown in the UI chooser, `rss_tag` goes into the
-# feed's <language> element.
+# feed's <language> element; an empty `on_date` renders the meeting
+# heading as "committee date" (languages that need no preposition).
 LANGUAGES: dict[str, dict] = {
     "de": {"name": "Deutsch", "rss_tag": "de-DE",
            "on_date": "am",
@@ -131,6 +132,18 @@ LANGUAGES: dict[str, dict] = {
                "Séances, sujets, motions et décisions — recherchés "
                "automatiquement par Flenski, l'assistant IA de la "
                "politique municipale de Flensburg.")},
+    "ar": {"name": "العربية", "rss_tag": "ar",
+           "on_date": "",
+           "channel_description": (
+               "الجلسات والمواضيع والطلبات والقرارات — يجري البحث عنها "
+               "تلقائيًا فلنسكي، المساعد الذكي للسياسة المحلية في "
+               "فلنسبورغ.")},
+    "uk": {"name": "Українська", "rss_tag": "uk-UA",
+           "on_date": "",
+           "channel_description": (
+               "Засідання, теми, пропозиції та рішення — автоматично "
+               "досліджує Фленскі, ШІ-асистент міської політики "
+               "Фленсбурга.")},
 }
 
 # Display name of each period per language (feed/entry titles, the
@@ -139,15 +152,21 @@ PERIOD_LABELS: dict[str, dict[str, str]] = {
     "daily": {"de": "Tagesrückblick",
               "da": "Dagens tilbageblik",
               "en": "Daily digest",
-              "fr": "Résumé quotidien"},
+              "fr": "Résumé quotidien",
+              "ar": "استعراض يومي",
+              "uk": "Щоденний огляд"},
     "weekly": {"de": "Wochenrückblick",
                "da": "Ugens tilbageblik",
                "en": "Weekly digest",
-               "fr": "Résumé hebdomadaire"},
+               "fr": "Résumé hebdomadaire",
+               "ar": "استعراض أسبوعي",
+               "uk": "Тижневий огляд"},
     "monthly": {"de": "Monatsrückblick",
                 "da": "Månedens tilbageblik",
                 "en": "Monthly digest",
-                "fr": "Résumé mensuel"},
+                "fr": "Résumé mensuel",
+                "ar": "استعراض شهري",
+                "uk": "Місячний огляд"},
 }
 
 # "… aus dem Ratsinformationssystem Flensburg" (channel title suffix)
@@ -156,6 +175,8 @@ _CHANNEL_TITLE_SUFFIX = {
     "da": "fra Flensburgs rådsinformationssystem",
     "en": "from the Flensburg council information system",
     "fr": "du système d'information du conseil de Flensburg",
+    "ar": "من نظام معلومات مجلس مدينة فلنسبورغ",
+    "uk": "з системи інформації ради міста Фленсбург",
 }
 
 # List section headings inside an entry (Themen/Anträge/Beschlüsse)
@@ -164,6 +185,8 @@ SECTION_HEADINGS = {
     "da": ("Emner", "Beslutningsforslag", "Beslutninger"),
     "en": ("Topics", "Motions", "Decisions"),
     "fr": ("Sujets", "Motions", "Décisions"),
+    "ar": ("المواضيع", "الطلبات", "القرارات"),
+    "uk": ("Теми", "Пропозиції", "Рішення"),
 }
 
 PERIODS = ["daily", "weekly", "monthly"]
@@ -362,8 +385,10 @@ def meeting_section(meeting: dict, language: str = "de") -> str:
     LANGUAGES key)."""
     on_date = LANGUAGES.get(language, LANGUAGES["de"])["on_date"]
     date_str = meeting.get("date") or ""
+    # Empty on_date (ar/uk need no preposition): "committee date"
     heading = escape(meeting.get("committee") or "") + \
-        (f" {on_date} {escape(date_str)}" if date_str else "")
+        ((f" {on_date} " if on_date else " ") + escape(date_str)
+         if date_str else "")
     if meeting.get("source_url"):
         heading = (f'<a href="{escape(meeting["source_url"])}" '
                    f'target="_blank" rel="noopener">{heading}</a>')
@@ -646,7 +671,7 @@ def main() -> int:
     parser.add_argument("--language", default="all",
                         choices=[*LANGUAGES, "all"],
                         help="publish languages (default: all — German "
-                             "research plus da/en/fr translations)")
+                             "research plus translations)")
     parser.add_argument("--backfill", action="store_true",
                         help="re-archive entries that are missing publish "
                              "languages (all languages, no feed files)")
