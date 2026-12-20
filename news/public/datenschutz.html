@@ -1,18 +1,13 @@
 <!doctype html>
 <!--
-  TODO (vor dem ersten Deploy ersetzen!):
-  Push auf main deploytet diese Seite automatisch live. Bitte die
-  Platzhalter [VORNAME NACHNAME], [Straße und Hausnummer], [PLZ],
-  [Ort] und [E-Mail-Adresse] durch die echten Angaben ersetzen
-  (identisch zum Impressum, news/public/impressum.html) und diesen
-  Kommentar entfernen.
-
-  Die Seite ist bewusst eine eigenständige statische HTML-Datei (kein
-  SPA-View) und für Suchmaschinen und Bots gesperrt:
-  - robots.txt: Disallow /datenschutz (Crawling verboten)
-  - X-Robots-Tag-Header (news/nginx.conf, Location /datenschutz)
-  - <meta name="robots"> unten im <head>
-  Verlinkt aus dem Footer der PWA (news/src/App.vue).
+  Privacy policy for flensnews.hendrikgoebel.de (FlensInfo).
+  The page is deliberately a standalone static HTML file (no SPA
+  view) and excluded from search engines and bots:
+  - robots.txt: Disallow /datenschutz (crawling forbidden)
+  - X-Robots-Tag header (news/nginx.conf, location /datenschutz)
+  - <meta name="robots"> in the <head> below
+  Linked from the PWA footer (news/src/App.vue). The contact data is
+  kept in sync with news/public/impressum.html.
 -->
 <html lang="de">
   <head>
@@ -88,18 +83,6 @@
       a {
         color: var(--primary);
       }
-      .placeholder {
-        background: #fef08a;
-        color: #713f12;
-        padding: 0 0.25rem;
-        border-radius: 0.25rem;
-      }
-      @media (prefers-color-scheme: dark) {
-        .placeholder {
-          background: #713f12;
-          color: #fef08a;
-        }
-      }
       .back {
         display: inline-block;
         margin-top: 2.5rem;
@@ -115,15 +98,14 @@
 
       <h2>1. Verantwortlicher</h2>
       <address
-        ><span class="placeholder">[VORNAME NACHNAME]</span><br />
-        <span class="placeholder">[Straße und Hausnummer]</span><br />
-        <span class="placeholder">[PLZ]</span> <span class="placeholder">[Ort]</span
-        ><br />
+        >Hendrik Göbel<br />
+        Nikolaiallee 2<br />
+        24937 Flensburg<br />
         Deutschland</address
       >
       <p>
         E-Mail:
-        <a href="mailto:[E-Mail-Adresse]" class="placeholder">[E-Mail-Adresse]</a>
+        <a href="mailto:oklab@hendrikgoebel.de">oklab@hendrikgoebel.de</a>
       </p>
 
       <h2>2. Überblick: Welche Daten wir verarbeiten</h2>
@@ -191,8 +173,7 @@
 
       <h2>6. Aktualität dieser Erklärung</h2>
       <p>
-        Diese Datenschutzerklärung hat den Stand
-        <span class="placeholder">[MONAT JAHR]</span> und wird
+        Diese Datenschutzerklärung hat den Stand Dezember 2026 und wird
         angepasst, sobald sich die Verarbeitung von Daten ändert.
       </p>
 
