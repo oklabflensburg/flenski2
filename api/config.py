@@ -20,6 +20,12 @@ class Settings:
     qdrant_collection: str
     mistral_api_key: str
     mistral_embed_model: str
+    # Chat model for the digest pipeline (POST /digest: research and
+    # translations of the RSS digests)
+    chat_model: str
+    # Bearer token guarding POST /digest (empty = endpoint open, local
+    # dev); the rss cron job sends it
+    digest_auth_token: str
     bm25_language: str
     # Directory with the scraper export and ingest state (mounted into
     # the container); also holds the SQLite request log for /stats
@@ -35,6 +41,8 @@ class Settings:
             qdrant_collection=os.environ.get("QDRANT_COLLECTION", "documents"),
             mistral_api_key=os.environ.get("MISTRAL_API_KEY", ""),
             mistral_embed_model=os.environ.get("MISTRAL_EMBED_MODEL", "mistral-embed"),
+            chat_model=os.environ.get("CHAT_MODEL", "mistral-small-latest"),
+            digest_auth_token=os.environ.get("MCP_AUTH_TOKEN", ""),
             bm25_language=os.environ.get("BM25_LANGUAGE", "german"),
             data_dir=Path(os.environ.get("DATA_DIR", "data")),
             api_root_path=os.environ.get("API_ROOT_PATH", ""),

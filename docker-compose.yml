@@ -31,6 +31,8 @@ services:
       QDRANT_COLLECTION: ${QDRANT_COLLECTION:-documents}
       MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
       MISTRAL_EMBED_MODEL: ${MISTRAL_EMBED_MODEL:-mistral-embed}
+      CHAT_MODEL: ${CHAT_MODEL:-mistral-small-latest}   # digest pipeline (POST /digest)
+      MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:-}  # bearer guarding POST /digest
       BM25_LANGUAGE: ${BM25_LANGUAGE:-german}
       API_ROOT_PATH: ${API_ROOT_PATH:-}
       DATA_DIR: /app/data                  # scraper export + request log for /stats
@@ -75,22 +77,20 @@ services:
       - "${NEWS_PORT:-8083}:80"            # FlensNews PWA (mobile-first)
     volumes:
       - ./data/rss:/var/www/rss:ro          # RSS digests, fetched same-origin
-    depends_on: [chat]                       # /translate proxy target
     restart: unless-stopped
 
   rss:
-    build:                              # same image as the chat service:
-      context: .                        # mistralai + mcp + the chat modules
-      dockerfile: chat/Dockerfile
+    build:                              # runs in the chat image; the job
+      context: .                        # itself is a thin API client (no
+      dockerfile: chat/Dockerfile       # Mistral access — that is the API's)
     profiles: ["rss"]                   # only started via `make rss` / cron
     logging: *default-logging
     environment:
-      MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
-      CHAT_MODEL: ${CHAT_MODEL:-mistral-small-latest}
       API_URL: ${API_INTERNAL_URL:-http://api:8000}
+      MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:-}  # bearer for POST /digest
       # Public self-reference URL of the feed (own subdomain, see
-      # deploy/nginx-flenski.conf); the web container serves the generated
-      # file statically at /rss/feed.xml.
+      # deploy/nginx-flenski.conf); the web container serves the
+      # generated file statically at /rss/.
       FEED_BASE_URL: ${FEED_BASE_URL:-https://rssflenski.hendrikgoebel.de}
     volumes:
       - ./data/rss:/out                 # written here, served by the web

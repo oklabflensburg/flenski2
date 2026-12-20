@@ -20,10 +20,14 @@ scrape.py ──▶ data/documents.json ──▶ scripts/ingest.py ──▶ Qd
                  ┌────────────────────────────────────────────┼─────────┐
                  ▼                        ▼                   ▼         ▼
              api/ (FastAPI)         web/ (nginx, static)   chat/      mcp/
-             /search, /stats        search UI              AI chat     MCP server
-                                     │ (fetches /api)  (MCP client)  (stdio/http)
-                 ▲
-                 │ data/rss/feed_<period>.xml (make rss)
+             /search, /stats,       search UI              AI chat     MCP server
+             /digest (digest          │ (fetches /api)  (MCP client)  (stdio/http)
+             pipeline: research
+             + translations)
+                 ▲         │
+                 │         │ data/rss/feed_<period>[_<lang>].xml
+                 └── make rss (thin API client, writes the feeds)
+                                │
              news/ (nginx: FlensNews PWA, fetches /rss/ same-origin)
 ```
 
@@ -31,23 +35,27 @@ scrape.py ──▶ data/documents.json ──▶ scripts/ingest.py ──▶ Qd
 - `scripts/` – `create_collection.py`, `delete_collection.py`, `ingest.py`
   (download → extract → chunk → embed → upsert, incremental via
   `data/ingest_state.json`), `build_index_stats.py`, `generate_rss.py`
-  (RSS digests with a `--period` parameter — daily, weekly, monthly —
-  and a `--language` parameter — de/da/en/fr, default all; German
-  `feed_<period>.xml`, translations `feed_<period>_<lang>.xml` — into
-  `data/rss/`, served statically by the web container — publicly at
+  (thin client of the API's `POST /digest`: requests the digests and
+  renders/writes the feed files, never talks to Mistral itself. Params:
+  `--period` — daily, weekly, monthly — `--language` — de/da/en/fr,
+  default all; German `feed_<period>.xml`, translations
+  `feed_<period>_<lang>.xml` — and `--backfill`, which re-archives
+  entries missing publish languages. Output into `data/rss/`, served
+  statically by the web container — publicly at
   `rssflenski.hendrikgoebel.de`, no basic auth; run via cron with its
   own schedule per period — daily every morning, weekly on Monday
   morning, monthly on the 1st of the month — see
-  `scripts/generate_rss.py`). The German digest is researched by the
-  model; the other languages are translations of it (same facts,
-  identity fields restored, `chat/rss.py` `translate_digest`). Every
-  generated digest is also archived per language
-  (`data/rss/archive/<period>[/lang]/<period>-<start>.xml` plus
-  `index.json`, newest first, entries carry a `files` language map and
-  a legacy German `file` key), which FlensNews uses for its time
-  navigation.
+  `scripts/generate_rss.py`). Every generated digest is archived per
+  language (`data/rss/archive/<period>[/lang]/<period>-<start>.xml`
+  plus `index.json`, newest first, entries carry a `files` language
+  map and a legacy German `file` key), which FlensNews uses for its
+  time navigation.
 - `api/` – FastAPI: `POST /search` (hybrid/lexical/semantic modes, filters,
-  recency boost), `/health`, `/stats` dashboard. Request tracking in
+  recency boost), `POST /digest` (the RSS digest pipeline: research with
+  the chat model over the same search, executed in-process, plus the
+  translations into the publish languages — all Mistral requests of the
+  digest pipeline happen here; bearer-token guarded via `MCP_AUTH_TOKEN`),
+  `/health`, `/stats` dashboard. Request tracking in
   `api/stats/tracking.py`, SQLite at `data/stats.db` (pruned after 90 days; chat
   questions are never stored).
 - `web/` – static German search UI served by nginx, proxies the API.
@@ -55,11 +63,11 @@ scrape.py ──▶ data/documents.json ──▶ scripts/ingest.py ──▶ Qd
   Vite build runs inside the Docker image build). Displays the RSS
   digests with source-document links, plus a time navigation over the
   digest archive; a language switcher (de/da/en/fr) localizes the UI
-  and switches the fetched digest files — digests that were never
-  generated in the chosen language are retrieved in German and then
-  translated on the fly via the chat backend's `/translate` endpoint
-  (same-origin proxy in the news nginx), with a session cache and a
-  German fallback if the translation fails. Its nginx container mounts
+  and switches the fetched digest files — every digest is stored in
+  all publish languages (see `--backfill`), so the site never
+  translates anything itself and no view consumes LLM tokens; a
+  German fallback only covers archive entries that predate their
+  language variants and were never backfilled. Its nginx container mounts
   `data/rss` at `/rss/` so the app fetches everything same-origin
   (no CORS). Public at
   `flensnews.hendrikgoebel.de`, no basic auth (site file:
@@ -68,12 +76,9 @@ scrape.py ──▶ data/documents.json ──▶ scripts/ingest.py ──▶ Qd
   `search` to the Mistral chat model (agentic RAG, ≤4 tool rounds);
   answers in the UI-selected language (de/da/en/fr) via the system
   prompt plus per-round language reminders — searches stay German.
-  Also serves `POST /translate` (German text/HTML → da/en/fr) which
-  FlensNews uses to translate retrieved German-only digests on the
-  fly. `chat/rag.py` holds the shared prompt/tool/MCP machinery,
-  `chat/rss.py` the RSS digest library (structured digest +
-  translation + RSS rendering, per period and language) used
-  by the cron job, not by the chat service itself.
+  `chat/rag.py` holds the prompt/tool/MCP machinery; the RSS digest
+  pipeline no longer lives here (see `api/` and
+  `scripts/generate_rss.py`).
 - `mcp/` – MCP server (`search`, `health`), stdio via `docker compose run`,
   streamable HTTP via the `mcp-http` service.
 - `specs/hybrid-collection/` – spec and task tracking (spec-driven workflow).

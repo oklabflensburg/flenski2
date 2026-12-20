@@ -6,7 +6,7 @@ no business logic lives here.
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class SearchFilters(BaseModel):
@@ -49,3 +49,37 @@ class TrackItem(BaseModel):
     query: str | None = Field(default=None, max_length=200, description="Short description (ingest run summary)")
     tokens_prompt: int | None = Field(default=None, ge=0, description="Mistral prompt tokens used")
     tokens_completion: int | None = Field(default=None, ge=0, description="Mistral completion tokens used")
+
+
+class DigestRequest(BaseModel):
+    """Request for POST /digest: generate the RSS digest(s) of a time
+    window — the LLM work of the digest pipeline (research and
+    translations), which only the API performs. The rss cron job
+    (scripts/generate_rss.py) is the regular client; start/end allow it
+    to regenerate a specific archived window (backfill)."""
+    period: str = Field(pattern="^(daily|weekly|monthly)$",
+                        description="Digest period; without start/end its "
+                                    "calendar-aligned window is used "
+                                    "(daily: yesterday, weekly: previous "
+                                    "Mon–Sun, monthly: previous month)")
+    start: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$",
+                              description="Explicit window start (YYYY-MM-DD); "
+                                          "requires end. Used to regenerate "
+                                          "archived windows.")
+    end: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$",
+                            description="Explicit window end (YYYY-MM-DD)")
+    languages: list[str] = Field(
+        default=["de", "da", "en", "fr"],
+        description="Publish languages: the German research digest plus "
+                    "its translations. 'de' alone skips the translations.")
+
+    @field_validator("languages")
+    @classmethod
+    def _languages_known(cls, value: list[str]) -> list[str]:
+        unknown = [lang for lang in value
+                   if lang not in ("de", "da", "en", "fr")]
+        if unknown:
+            raise ValueError(f"unknown languages: {unknown}")
+        if "de" not in value:
+            raise ValueError("'de' is required (the research digest)")
+        return value

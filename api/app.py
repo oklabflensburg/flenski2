@@ -6,6 +6,10 @@ Endpoints:
   GET  /health  - status of this API and of the Qdrant instance
   POST /search - hybrid search (dense + sparse, RRF fusion) over the
                  ingested council documents
+  POST /digest - RSS digest pipeline (research + translations): all
+                 Mistral requests for the digests happen here; the rss
+                 cron job (scripts/generate_rss.py) only calls this
+                 endpoint and renders/writes the feed files
   GET  /stats   - statistics: indexed documents, ingest pipeline and
                  tracked search/chat requests (JSON)
   POST /stats/track - record a request of another service (used by the
@@ -24,6 +28,9 @@ subpackages:
 
   config.py       settings from the environment
   schemas.py      request models (public API contract)
+  digest.py       the RSS digest pipeline (POST /digest): research with
+                  the chat model over the same search as /search, plus
+                  the translations into the publish languages
   search/         the search pipeline: qdrant_client.py (Qdrant REST),
                   embeddings.py (dense + sparse providers),
                   filtering.py (filters, recency boost),
@@ -49,8 +56,8 @@ from starlette.staticfiles import StaticFiles
 from .config import Settings
 from .http.middlewares import (create_revalidation_middleware,
                                create_tracking_middleware)
-from .http.routes import (create_health_router, create_search_router,
-                          create_stats_router)
+from .http.routes import (create_digest_router, create_health_router,
+                          create_search_router, create_stats_router)
 from .search.embeddings import DenseEmbedder, SparseEmbedder
 from .search.qdrant_client import QdrantClient
 from .search.searching import SearchService
@@ -97,6 +104,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(create_search_router(search_service))
     app.include_router(create_stats_router(qdrant, index_stats,
                                            settings.stats_db_path))
+    # Digest pipeline (research + translations): all Mistral requests
+    # for the RSS digests happen on the API side; the rss cron job is a
+    # thin HTTP client of this endpoint
+    app.include_router(create_digest_router(
+        search_service, settings.mistral_api_key, settings.chat_model,
+        settings.digest_auth_token))
 
     # Statistics dashboard (must be mounted after the API routes)
     app.mount("/", StaticFiles(directory=Path(__file__).resolve().parent / "static",

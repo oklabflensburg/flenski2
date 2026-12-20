@@ -25,7 +25,7 @@ Scrape (SD.NET RIM) ──▶ data/documents.json ──▶ Ingest (chunk, embed
 | Service   | URL                                    | Purpose                                           |
 |-----------|----------------------------------------|---------------------------------------------------|
 | Qdrant    | http://localhost:6333 (REST, dashboard) | Vector database, hybrid collection `documents`    |
-| API       | http://localhost:8000 (docs: `/docs`)  | Search API (`POST /search`), health check, statistics dashboard (`/`, JSON: `GET /stats`) |
+| API       | http://localhost:8000 (docs: `/docs`)  | Search API (`POST /search`), digest pipeline (`POST /digest`), health check, statistics dashboard (`/`, JSON: `GET /stats`) |
 | Web       | http://localhost:8081                  | Search UI with filters, modes, recency boost      |
 | Flenski   | http://localhost:8082                  | AI chat assistant for citizens (answers in de/da/en/fr) |
 | FlensNews | http://localhost:8083                  | News PWA (de/da/en/fr) reading the RSS digests    |
@@ -149,7 +149,7 @@ with `make index-stats`.
 | `make reset`          | WARNING: delete the Qdrant collection and all pipeline files: `documents.json`, PDF cache, fastembed cache, ingest state |
 | `make ingest`         | Index documents. `ARGS="--dry-run"` or `ARGS="--rebuild"`         |
 | `make index-stats`    | Rebuild the index statistics cache from the Qdrant collection    |
-| `make rss`            | Generate the RSS digests into `data/rss/` (all periods, all languages). `ARGS="--period daily --language de"` |
+| `make rss`            | Generate the RSS digests into `data/rss/` (all periods, all languages, LLM work via the API). `ARGS="--period daily --language de"`; `ARGS="--backfill"` completes archive entries missing languages |
 | `make menu`           | Interactive management menu (alternative to the targets)          |
 | `make mcp-test`       | Test the MCP server (list tools, health check, search)            |
 | `make mcp`            | Print MCP registration snippets for MCP clients                   |
@@ -204,30 +204,31 @@ calling (agentic RAG, up to 4 tool rounds). The system prompt includes
 today's date (Europe/Berlin) so relative time expressions ("dieses
 Jahr") resolve into date filters. Every answer shows its sources
 (links to the PDFs) and a collapsible trace of the executed searches.
-Besides `POST /chat`, the backend exposes `POST /translate` (German
-text/HTML → da/en/fr, used by FlensNews for on-the-fly translation of
-retrieved German-only digests; the news container proxies it
-same-origin).
+The chat's own Mistral calls are the interactive answering only — the
+RSS digest pipeline lives on the API side (see below).
 
 ### RSS feeds (Tages-, Wochen- und Monatsrückblick)
 
-The RSS digests are generated as **static files** by cron jobs —
-there is no web endpoint that generates them. `make rss` (or the
-crontab entries above) asks the chat model which meetings, topics,
-motions (Anträge) and decisions (Beschlüsse) a time window brought; the
-model researches the question with the same agentic search as the chat,
-returns a **structured** digest (JSON schema enforced by Mistral's
-structured output) and the result is rendered as RSS 2.0 into
-`data/rss/` (`scripts/generate_rss.py`, library in `chat/rss.py`).
-Each feed carries exactly **one entry per period**: a concise,
-fact-focused summary of the window (the model is prompted to keep it
-short, to list things as bullet points instead of prose and never to
-open with filler like "es fanden mehrere Sitzungen statt") plus the
-structured details of every meeting (topics, motions, decisions,
-source links). The entry's guid is
-stable for its period, so a regenerated feed **updates** the existing
-entry in feed readers (new `pubDate`/`lastBuildDate`) instead of
-adding a duplicate.
+The RSS digests are generated as **static files** by cron jobs — no
+web endpoint serves them. All LLM work happens on the API side:
+`make rss` (or the crontab entries above) calls the API's
+`POST /digest`, which has the chat model research the window's
+meetings, topics, motions (Anträge) and decisions (Beschlüsse) with
+the same search as `POST /search` (executed in-process) and return a
+**structured** digest (JSON schema enforced by Mistral's structured
+output), plus its translations (see below). The cron job
+(`scripts/generate_rss.py`) is a thin API client: it renders the
+digests as RSS 2.0 and writes the files — it never talks to Mistral
+itself, so no feed generation or website view consumes translation
+tokens beyond that one API call. Each feed carries exactly **one
+entry per period**: a concise, fact-focused summary of the window
+(the model is prompted to keep it short, to list things as bullet
+points instead of prose and never to open with filler like "es
+fanden mehrere Sitzungen statt") plus the structured details of
+every meeting (topics, motions, decisions, source links). The
+entry's guid is stable for its period, so a regenerated feed
+**updates** the existing entry in feed readers (new
+`pubDate`/`lastBuildDate`) instead of adding a duplicate.
 
 The period is a parameter (`ARGS="--period daily"` for a single feed,
 `all` regenerates every feed). Each feed has a calendar-aligned window
@@ -242,13 +243,19 @@ and its own cron schedule, after the nightly refresh at 03:00:
 **Publish languages**: every digest is published in German, Dansk,
 English and Français (the same languages as the chat). The German
 digest is the researched original; the others are model translations
-of it (one structured-output call each, identity fields like dates,
-source URLs and committee names restored from the original), so all
-languages report the same facts. German keeps the bare file names
-above; the translations carry a language suffix:
+of it (one structured-output call each on the API side, identity
+fields like dates, source URLs and committee names restored from the
+original), so all languages report the same facts. German keeps the
+bare file names above; the translations carry a language suffix:
 `feed_daily_da.xml`, `feed_weekly_en.xml`, `feed_monthly_fr.xml` …
 The language is a parameter too (`--language all`, the default and
-what the cron jobs run, or a single `de`/`da`/`en`/`fr`).
+what the cron jobs run, or a single `de`/`da`/`en`/`fr`). Archive
+entries that predate their language variants (or were generated with
+a single language) are completed retroactively by
+`make rss ARGS="--backfill"`: their original window is re-requested
+from the API and re-archived in all languages — so every stored
+digest exists in every publish language and nothing is ever
+translated at view time.
 
 The web container serves those files statically at `/rss/`
 (locally e.g. `http://localhost:8081/rss/feed_weekly.xml`). In
@@ -287,14 +294,11 @@ summary to one or two sentences.
 **PWA** (Vue 3 + PrimeVue) that displays the RSS digests in a readable
 card view. A language switcher in the header (Deutsch, Dansk, English,
 Français) switches the whole site — UI, calendar, date formats and the
-fetched digest files — to the chosen language; digests archived before
-their language variants exist fall back to German — and are then
-translated on the fly: when the app retrieves a digest that was never
-generated in the chosen language, it has the chat backend (which owns
-the Mistral connection) translate the retrieved description via
-`POST /translate`, proxied same-origin as `/translate` by the news
-container; the translation is cached for the session and the German
-original is shown if the translation fails. Links to the source
+fetched digest files — to the chosen language. Every digest is stored
+in all publish languages (see `--backfill` above), so the site never
+translates anything itself: no view consumes LLM tokens, and a German
+fallback only covers archive entries that predate their language
+variants and were never backfilled. Links to the source
 documents (Sitzungen, Anträge, Beschlüsse) are rendered directly in
 the articles. Users pick a day, a
 week or a month (Tag/Woche/Monat buttons plus a calendar; days with an
